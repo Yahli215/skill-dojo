@@ -3915,7 +3915,7 @@ function _showLastNote(skillId){
 const THINK_KINDS = { step:{c:'var(--gold2)',l:'I do'}, outcome:{c:'var(--indigo)',l:'what can happen'}, tool:{c:'var(--green2)',l:'tool'} };
 const THINK_NEXT = { step:'outcome', outcome:'tool', tool:'step' };
 let _thinkTab = 'board', _thinkSel = null;
-function _thinkRoot(t){ return {id:uid(), t, k:'step', kids:[]}; }
+function _thinkRoot(t){ return {id:'root', t, k:'step', kids:[]}; }
 function getThink(){
   const d = ls.get('sq_think','null') || {};
   const trees = d.trees || {};
