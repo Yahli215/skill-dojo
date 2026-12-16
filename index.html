@@ -10683,9 +10683,10 @@ function syncChessRoads(){   /* only the skill you target gets a road; the rest 
       var startIso=(s.startDate||new Date().toISOString().slice(0,10))+'T00:00:00';
       var kw=cs.skillId?'':String(cs.name||'').toLowerCase().slice(0,30);
       var r=rs.filter(function(x){ return x.id===id; })[0];
-      if(!r){ rs.push({id:id,auto:true,name:cs.name,total:total,stage:10,skillId:cs.skillId||'',keyword:kw,start:startIso,adj:0,paid:0,min:1,art:rs.length%ART.length}); changed=true; }
+      if(!r){ rs.push({id:id,auto:true,name:cs.name,total:total,stage:(total>=50?10:5),skillId:cs.skillId||'',keyword:kw,start:startIso,adj:0,paid:0,min:1,art:rs.length%ART.length}); changed=true; }
       else {
         if(r.start!==startIso){ r.start=startIso; r.adj=0; r.paid=0; r.finished=null; changed=true; }
+        var stg=(total>=50?10:5); if(r.stage!==stg){ r.stage=stg; changed=true; }
         if(r.name!==cs.name||r.total!==total||(r.skillId||'')!==(cs.skillId||'')||(r.keyword||'')!==kw){ r.name=cs.name; r.total=total; r.skillId=cs.skillId||''; r.keyword=kw; changed=true; }
       }
     }
@@ -10786,7 +10787,7 @@ function cardHTML(r,c){
     '<div class="lr-board" style="aspect-ratio:'+(cols*1.32).toFixed(2)+' / '+stages+'"><svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice">'+ART[(r.art||0)%ART.length]()+'</svg>'+
     '<div class="lr-grid" style="grid-template-columns:repeat('+cols+',1fr);grid-template-rows:repeat('+stages+',1fr)">'+tiles+'</div>'+
     '<div class="lr-rows" style="grid-template-rows:repeat('+stages+',1fr)">'+rows+'</div></div>'+
-    '<div class="lr-foot"><span>'+eta+'</span><span class="lr-acts"><button data-act="minus" title="Remove one manually counted session">−1</button><button data-act="plus" title="Count a session done away from the timer">+1</button>'+
+    '<div class="lr-foot"><span>'+eta+'</span><span class="lr-acts"><button data-act="edit" title="Change how many sessions this road takes">✎ sessions</button><button data-act="minus" title="Remove one manually counted session">−1</button><button data-act="plus" title="Count a session done away from the timer">+1</button>'+
     (r.auto?'<button data-act="untarget" title="Stop targeting this skill">✕ untarget</button>':'<button data-act="del"'+(armDel===r.id?' class="warn"':'')+'>'+(armDel===r.id?'delete? click again':'✕')+'</button>')+'</span></div></div>';
 }
 var lastHTML='';
@@ -10843,6 +10844,13 @@ function onClick(e){
     rs.push({id:'r'+Date.now().toString(36),name:name.slice(0,60),total:total,stage:10,skillId:document.getElementById('lr-f-skill').value||'',
       keyword:(document.getElementById('lr-f-kw').value||'').trim().slice(0,30),start:new Date().toISOString(),adj:done,paid:Math.floor(done/10),art:rs.length%ART.length});
     lsSet(LS,rs); say('✓ Road started — '+name); return closeForm();
+  }
+  if(act==='edit'){
+    var c0=b.closest('.lr-card'); if(!c0) return; var id0=c0.getAttribute('data-id'), all0=roads(), r0=all0.filter(function(x){ return x.id===id0; })[0]; if(!r0) return;
+    var v=parseInt(prompt('How many sessions should this road take?', r0.total),10); if(!(v>=1)) return; v=Math.min(300,v);
+    if(r0.auto){ try{ var ss=getSeason(); (ss.chessSkills||[]).forEach(function(c){ if('cs-'+c.id===id0) c.totalReps=v; }); setSeason(ss); }catch(e){} }
+    else { r0.total=v; r0.stage=(v>=50?10:5); lsSet(LS,all0); }
+    lastHTML=''; refresh(); return;
   }
   var card=b.closest('.lr-card'); if(!card) return; var id=card.getAttribute('data-id'), all=roads(), r=all.filter(function(x){ return x.id===id; })[0]; if(!r) return;
   if(act==='plus'||act==='minus'){ r.adj=(+r.adj||0)+(act==='plus'?1:-1); armDel=null; lsSet(LS,all); lastHTML=''; refresh(); }
