@@ -10672,9 +10672,37 @@ function roads(){ return lsGet(LS,[])||[]; }
 /* Long game = the chess skills you are improving this season (Season setup → ♟ Chess skills focus).
    One road per skill with a rep target: done = sessions of the linked skill since the season started
    (or sessions whose description contains the skill name when no skill is linked). */
-function syncChessRoads(){   /* auto chess-skill roads removed: only roads you create yourself remain */
-  var rs=roads(), kept=rs.filter(function(r){ return !r.auto; });
-  if(kept.length!==rs.length) lsSet(LS,kept);
+function syncChessRoads(){   /* only the skill you target gets a road; the rest wait in the list below */
+  var s=null; try{ s=(typeof getSeason==='function')?getSeason():null; }catch(e){}
+  var rs=roads(), changed=false, want={};
+  var cs=((s&&s.chessSkills)||[]).filter(function(x){ return x.id===s.targetCs; })[0];
+  if(cs){
+    var total=+(cs.totalReps||cs.weeklyReps||0);
+    if(total>0){
+      var id='cs-'+cs.id; want[id]=1;
+      var startIso=(s.startDate||new Date().toISOString().slice(0,10))+'T00:00:00';
+      var kw=cs.skillId?'':String(cs.name||'').toLowerCase().slice(0,30);
+      var r=rs.filter(function(x){ return x.id===id; })[0];
+      if(!r){ rs.push({id:id,auto:true,name:cs.name,total:total,stage:10,skillId:cs.skillId||'',keyword:kw,start:startIso,adj:0,paid:0,min:1,art:rs.length%ART.length}); changed=true; }
+      else {
+        if(r.start!==startIso){ r.start=startIso; r.adj=0; r.paid=0; r.finished=null; changed=true; }
+        if(r.name!==cs.name||r.total!==total||(r.skillId||'')!==(cs.skillId||'')||(r.keyword||'')!==kw){ r.name=cs.name; r.total=total; r.skillId=cs.skillId||''; r.keyword=kw; changed=true; }
+      }
+    }
+  }
+  var kept=rs.filter(function(r){ return !r.auto||want[r.id]; });
+  if(kept.length!==rs.length) changed=true;
+  if(changed) lsSet(LS,kept);
+}
+function chessList(){
+  var s=null; try{ s=(typeof getSeason==='function')?getSeason():null; }catch(e){}
+  var list=((s&&s.chessSkills)||[]).filter(function(x){ return x.id!==(s&&s.targetCs); }); if(!list.length) return '';
+  var sk=skillList();
+  return '<div style="margin:10px 0 4px;font-family:var(--mono);font-size:9px;letter-spacing:1px;color:var(--muted2);text-transform:uppercase">Chess skills I\'m improving — tap one to target it</div>'+
+    list.map(function(cs){ var k=sk.filter(function(z){ return z.id===cs.skillId; })[0];
+      return '<div style="display:flex;align-items:center;gap:8px;padding:7px 10px;margin-bottom:5px;background:var(--s2);border:1px solid var(--b2);border-radius:8px;font-family:var(--mono);font-size:11px;color:var(--text)">'+
+        '<span style="flex:1;min-width:0">'+esc(cs.name)+'<span style="color:var(--muted2);font-size:9px"> · '+(+cs.totalReps||0)+' reps'+(k?' · '+esc((k.emoji||'')+' '+k.name):'')+'</span></span>'+
+        '<button class="sm-btn" data-act="target" data-cs="'+esc(cs.id)+'" style="border-color:var(--gold);color:var(--gold)">🎯 target</button></div>'; }).join('');
 }
 function sess(){ try{ return (typeof getSess==='function'?getSess():[])||[]; }catch(e){ return []; } }
 function skillList(){ try{ return (typeof skills!=='undefined'&&skills)||[]; }catch(e){ return []; } }
@@ -10759,7 +10787,7 @@ function cardHTML(r,c){
     '<div class="lr-grid" style="grid-template-columns:repeat('+cols+',1fr);grid-template-rows:repeat('+stages+',1fr)">'+tiles+'</div>'+
     '<div class="lr-rows" style="grid-template-rows:repeat('+stages+',1fr)">'+rows+'</div></div>'+
     '<div class="lr-foot"><span>'+eta+'</span><span class="lr-acts"><button data-act="minus" title="Remove one manually counted session">−1</button><button data-act="plus" title="Count a session done away from the timer">+1</button>'+
-    (r.auto?'':'<button data-act="del"'+(armDel===r.id?' class="warn"':'')+'>'+(armDel===r.id?'delete? click again':'✕')+'</button>')+'</span></div></div>';
+    (r.auto?'<button data-act="untarget" title="Stop targeting this skill">✕ untarget</button>':'<button data-act="del"'+(armDel===r.id?' class="warn"':'')+'>'+(armDel===r.id?'delete? click again':'✕')+'</button>')+'</span></div></div>';
 }
 var lastHTML='';
 function refresh(){
@@ -10778,6 +10806,7 @@ function refresh(){
     r._done=c.done;
   });
   if(changed) lsSet(LS,rs.map(function(r){ var o={}; for(var k in r) if(k.charAt(0)!=='_') o[k]=r[k]; return o; }));
+  html+=chessList();
   html+=formOpen?'':'<button class="lr-new" data-act="addskill">＋ Add a chess skill I\'m improving</button>';
   if(html!==lastHTML){ document.getElementById('lr-list').innerHTML=html; lastHTML=html; }
   rs.forEach(function(r){ seen[r.id]=r._done; });
@@ -10801,6 +10830,8 @@ function openForm(){
 function closeForm(){ formOpen=false; lastHTML=''; document.getElementById('lr-formbox').innerHTML=''; refresh(); }
 function onClick(e){
   var b=e.target.closest('[data-act]'); if(!b) return; var act=b.getAttribute('data-act');
+  if(act==='target'){ try{ var ss=getSeason(); ss.targetCs=b.getAttribute('data-cs'); setSeason(ss); }catch(e){} lastHTML=''; refresh(); say('🎯 Now targeting this skill'); return; }
+  if(act==='untarget'){ try{ var s2=getSeason(); s2.targetCs=null; setSeason(s2); }catch(e){} lastHTML=''; refresh(); return; }
   if(act==='addskill'){ try{ openSeasonSetup(); setTimeout(function(){ try{ _openAddChessSkill(); }catch(e){} },80); }catch(e){} return; }
   if(act==='new') return openForm();
   if(act==='cancel') return closeForm();
