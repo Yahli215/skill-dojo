@@ -3925,9 +3925,24 @@ function saveThink(d){ d.at = Date.now(); ls.set('sq_think', d); pushSync(); }
 function _tFind(n, id, parent){ if(n.id===id) return {n, parent}; for(const k of n.kids){ const r=_tFind(k,id,n); if(r) return r; } return null; }
 function _thinkNodeHtml(n, root){
   const K = THINK_KINDS[n.k] || THINK_KINDS.step;
-  const node = `<div class="tk-node${n.id===_thinkSel?' sel':''}" style="border-color:${K.c}" onclick="thinkEdit('${n.id}')">${n.t?esc(n.t):'<i style="opacity:.5">empty</i>'}</div>`;
+  const node = `<div class="tk-node${n.id===_thinkSel?' sel':''}" data-id="${n.id}" style="border-color:${K.c}" onclick="thinkEdit('${n.id}')">${n.t?esc(n.t):'<i style="opacity:.5">empty</i>'}</div>`;
   const kids = n.kids.length ? `<div class="tk-kids">${n.kids.map(k=>`<div class="tk-kid">${_thinkNodeHtml(k)}</div>`).join('')}</div>` : '';
   return `<div class="tk-row">${node}${kids}</div>`;
+}
+function _tAll(n, out){ out = out||[]; out.push(n); n.kids.forEach(k=>_tAll(k,out)); return out; }
+function _thinkDrawLinks(){
+  const inn = document.querySelector('#think-view .tk-in'); if(!inn) return;
+  inn.querySelector('svg.tk-svg')?.remove();
+  const d = getThink(), all = _tAll(d.trees[_thinkTab]), box = inn.getBoundingClientRect();
+  const pos = id => { const e = inn.querySelector('.tk-node[data-id="'+id+'"]'); if(!e) return null; const r = e.getBoundingClientRect(); return {l:r.left-box.left, r:r.right-box.left, y:r.top-box.top+r.height/2}; };
+  let p = '';
+  all.forEach(n=>(n.links||[]).forEach(t=>{ const a = pos(n.id), b = pos(t); if(!a||!b) return;
+    const x1=a.r, y1=a.y, x2=b.l, y2=b.y, dx=Math.max(40,Math.abs(x2-x1)/2);
+    p += '<path d="M'+x1+' '+y1+' C'+(x1+dx)+' '+y1+' '+(x2-dx)+' '+y2+' '+(x2-6)+' '+y2+'" fill="none" stroke="var(--gold2)" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#tk-ar)"/>'; }));
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.setAttribute('class','tk-svg');
+  svg.setAttribute('style','position:absolute;left:0;top:0;width:'+box.width+'px;height:'+box.height+'px;pointer-events:none;overflow:visible');
+  svg.innerHTML = '<defs><marker id="tk-ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--gold2)"/></marker></defs>'+p;
+  inn.appendChild(svg);
 }
 function renderThink(){
   const el = document.getElementById('think-view'); if(!el) return;
@@ -3949,7 +3964,8 @@ function renderThink(){
     <button class="tk-btn" onclick="thinkHistory()">🕘 history (${d.versions.length})</button>
     <button class="tk-btn" onclick="thinkPrint()">🖨 print</button></div>
     <div style="font-family:var(--mono);font-size:9px;color:var(--muted2);margin-bottom:4px"><span style="color:var(--gold2)">■</span> I do &nbsp;<span style="color:var(--indigo)">■</span> what can happen &nbsp;<span style="color:var(--green2)">■</span> tool · tap any box to edit or add branches</div>
-    <div class="tk-wrap">${_thinkNodeHtml(root)}</div>`;
+    <div class="tk-wrap"><div class="tk-in" style="position:relative;display:inline-block;min-width:100%">${_thinkNodeHtml(root)}</div></div>`;
+  _thinkDrawLinks(); setTimeout(_thinkDrawLinks, 120);
 }
 function thinkEdit(id){
   _thinkSel = id; renderThink();
@@ -3961,6 +3977,9 @@ function thinkEdit(id){
   ov.innerHTML = `<div style="background:var(--b1);border:1px solid var(--b2);border-radius:12px;padding:16px;width:340px;max-width:95vw;font-family:var(--mono)">
     <textarea id="tk-t" rows="3" placeholder="What do I do / what can happen / which tool?" style="width:100%;box-sizing:border-box;background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:8px;font-family:var(--mono);font-size:12px;border-radius:6px">${esc(n.t)}</textarea>
     <div style="display:flex;gap:6px;margin:10px 0;flex-wrap:wrap">${Object.keys(THINK_KINDS).map(k=>`<button ${B} data-k="${k}" style="border-color:${THINK_KINDS[k].c};${n.k===k?'background:'+THINK_KINDS[k].c+';color:#000':''}">${THINK_KINDS[k].l}</button>`).join('')}</div>
+    <div style="font-size:10px;color:var(--muted2);margin-bottom:4px">Leads on to (connect to any other box):</div>
+    <div id="tk-links" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px">${(n.links||[]).map(t=>{ const x = _tAll(d.trees[_thinkTab]).find(z=>z.id===t); return x?`<button ${B} data-ul="${t}" title="remove connection">→ ${esc((x.t||'…').slice(0,28))} ✕</button>`:''; }).join('')}</div>
+    <select id="tk-sel" style="width:100%;box-sizing:border-box;background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:6px;font-family:var(--mono);font-size:11px;border-radius:6px;margin-bottom:10px"><option value="">＋ connect to…</option>${_tAll(d.trees[_thinkTab]).filter(z=>z.id!==id&&!(n.links||[]).includes(z.id)).map(z=>`<option value="${z.id}">${esc((z.t||'…').slice(0,50))}</option>`).join('')}</select>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       <button ${B} id="tk-add">＋ branch</button>${f.parent?`<button ${B} id="tk-up">↑</button><button ${B} id="tk-dn">↓</button><button ${B} id="tk-del" style="color:var(--verm)">delete</button>`:''}
       <span style="flex:1"></span><button ${B} id="tk-ok" style="background:var(--gold2);color:#000">Done</button></div></div>`;
@@ -3969,6 +3988,8 @@ function thinkEdit(id){
   const commit = (fn)=>{ const dd = getThink(), ff = _tFind(dd.trees[_thinkTab], id); if(!ff) return; ff.n.t = txt.value.trim(); if(fn) fn(ff, dd); saveThink(dd); };
   const close = ()=>{ commit(); ov.remove(); _thinkSel = null; renderThink(); };
   ov.querySelectorAll('[data-k]').forEach(b=>{ b.onclick = ()=>{ commit(ff=>{ ff.n.k = b.dataset.k; }); ov.remove(); thinkEdit(id); }; });
+  ov.querySelector('#tk-sel').onchange = e=>{ const t = e.target.value; if(!t) return; commit(ff=>{ ff.n.links = ff.n.links||[]; ff.n.links.push(t); }); ov.remove(); thinkEdit(id); };
+  ov.querySelectorAll('[data-ul]').forEach(b=>{ b.onclick = ()=>{ commit(ff=>{ ff.n.links = (ff.n.links||[]).filter(x=>x!==b.dataset.ul); }); ov.remove(); thinkEdit(id); }; });
   ov.querySelector('#tk-ok').onclick = close;
   ov.addEventListener('click', e=>{ if(e.target===ov) close(); });
   ov.querySelector('#tk-add').onclick = ()=>{ let nid = uid(); commit(ff=>{ ff.n.kids.push({id:nid, t:'', k:THINK_NEXT[ff.n.k]||'step', kids:[]}); }); ov.remove(); thinkEdit(nid); };
@@ -3978,7 +3999,7 @@ function thinkEdit(id){
   ov.querySelector('#tk-del')?.addEventListener('click', ()=>{
     const cnt = (function c(x){ return 1 + x.kids.reduce((s,k)=>s+c(k),0); })(n);
     if(cnt>1 && !confirm('Delete this box and its '+(cnt-1)+' branch(es)?')) return;
-    commit((ff)=>{ ff.parent.kids = ff.parent.kids.filter(x=>x.id!==id); }); ov.remove(); _thinkSel = null; renderThink();
+    commit((ff,dd)=>{ const gone = new Set(_tAll(ff.n).map(z=>z.id)); ff.parent.kids = ff.parent.kids.filter(x=>x.id!==id); _tAll(dd.trees[_thinkTab]).forEach(z=>{ if(z.links) z.links = z.links.filter(t=>!gone.has(t)); }); }); ov.remove(); _thinkSel = null; renderThink();
   });
 }
 function thinkSaveVersion(){
@@ -4005,7 +4026,7 @@ function thinkHistory(){
 }
 function thinkPrint(){
   const d = getThink();
-  const out = (n, depth) => `<div style="margin-left:${depth*22}px;padding:3px 0"><span style="color:${n.k==='tool'?'#1a7a3a':n.k==='outcome'?'#3a4fb0':'#8a5a00'}">${n.k==='tool'?'🔧':n.k==='outcome'?'→':'●'}</span> ${esc(n.t||'…')}</div>` + n.kids.map(k=>out(k,depth+1)).join('');
+  const out = (n, depth) => `<div style="margin-left:${depth*22}px;padding:3px 0"><span style="color:${n.k==='tool'?'#1a7a3a':n.k==='outcome'?'#3a4fb0':'#8a5a00'}">${n.k==='tool'?'🔧':n.k==='outcome'?'→':'●'}</span> ${esc(n.t||'…')}${(n.links||[]).length?' <i style="color:#8a5a00">→ leads on to: '+(n.links||[]).map(t=>{ const x=_tAll(d.trees[_thinkTab]).find(z=>z.id===t); return x?esc(x.t||'…'):''; }).join('; ')+'</i>':''}</div>` + n.kids.map(k=>out(k,depth+1)).join('');
   const w = window.open('', '_blank'); if(!w){ toast('Allow pop-ups to print'); return; }
   w.document.write(`<html><head><title>Thinking method</title></head><body style="font-family:Arial,sans-serif;font-size:14px;padding:24px"><h2>How I think</h2>${out(d.trees[_thinkTab],0)}<script>setTimeout(function(){print()},300)<\/script></body></html>`);
   w.document.close();
