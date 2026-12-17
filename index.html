@@ -3139,21 +3139,23 @@ function stopTimer(){
   const outcome = plannedMins == null ? 'completed' : (mins >= 0.85 * plannedMins ? 'completed' : 'cut_short');
   const session = {id:uid(),skillId:activeTimer.skillId,description:desc,startTime:tStart,endTime:Date.now(),duration:elapsed,mins,stop:new Date().toISOString(),start:new Date(tStart).toISOString(),duration_minutes:mins,plannedMins,outcome,end_rpe:null,peak_rpe:null,session_load:null};
   _detectDeviations(session, activeTimer.missed);
-  const all = getSess(); all.push(session); ls.set('sq_sessions',all); sessions=all;
+  const _restS = _rhythmSplit(session);
+  const all = getSess(); all.push(session); if(_restS) all.push(_restS); ls.set('sq_sessions',all); sessions=all;
   try{renderDaily();}catch(e){}
   const data=getData(), sid=activeTimer.skillId;
   if(!data[sid]) data[sid]={totalMins:0,rank:'Novice'};
   const prevRank=data[sid].rank;
-  data[sid].totalMins+=mins;
+  data[sid].totalMins+=session.mins;
   const newRank=getRank(data[sid].totalMins).name;
   data[sid].rank=newRank; ls.set('sq_skill_data',data);
   const sk=skills.find(s=>s.id===sid);
   if(sk){ sk.totalMins=data[sid].totalMins; sk.rank=newRank; if(newRank!==prevRank) luQueue.push({skill:sk,newRank}); }
+  if(_restS) _creditMins(_restS.skillId,_restS.mins);
   if(activeTimer.eventId) trackedEvIds.add(activeTimer.eventId);
   _lastSessionSkill=sk;
   const _jacDesc=activeTimer.desc; const _jacSessId=session.id; const _jacMins=mins;
   cancelTimer();
-  showRoundComplete(sk, mins);
+  showRoundComplete(sk, session.mins);
   pushSync();
   setTimeout(()=>{
     const isJacob=_jacDesc.toLowerCase().includes('exercises jacob');
@@ -3455,16 +3457,18 @@ function tickTimer(){
           if(rMins>=1){
             const rSess={id:uid(),skillId:activeTimer.skillId,description:activeTimer.desc+' · R'+activeTimer.round,startTime:activeTimer.phaseStart,endTime:Date.now(),duration:rEl,mins:rMins,stop:new Date().toISOString(),start:new Date(activeTimer.phaseStart).toISOString(),duration_minutes:rMins,plannedMins:activeTimer.pw||null,outcome:'completed',end_rpe:null,peak_rpe:null,session_load:null};
             _detectDeviations(rSess, activeTimer.missed);
-            const rAll=getSess(); rAll.push(rSess); ls.set('sq_sessions',rAll); sessions=rAll;
+            const _rRest=_rhythmSplit(rSess);
+            const rAll=getSess(); rAll.push(rSess); if(_rRest) rAll.push(_rRest); ls.set('sq_sessions',rAll); sessions=rAll;
             const rData=getData(),rSid=activeTimer.skillId;
             if(!rData[rSid]) rData[rSid]={totalMins:0,rank:'Novice'};
             const rPrev=rData[rSid].rank;
-            rData[rSid].totalMins+=rMins; const rNR=getRank(rData[rSid].totalMins).name;
+            rData[rSid].totalMins+=rSess.mins; const rNR=getRank(rData[rSid].totalMins).name;
             rData[rSid].rank=rNR; ls.set('sq_skill_data',rData);
             const rSk=skills.find(s=>s.id===rSid);
             if(rSk){rSk.totalMins=rData[rSid].totalMins;rSk.rank=rNR;if(rNR!==rPrev)luQueue.push({skill:rSk,newRank:rNR});}
+            if(_rRest) _creditMins(_rRest.skillId,_rRest.mins);
             try{renderDaily();}catch(e){}
-            showRoundComplete(rSk,rMins);
+            showRoundComplete(rSk,rSess.mins);
             pushSync();
             const _rSessId=rSess.id;
             setTimeout(()=>_askSessionQuality(_rSessId),400);
@@ -4066,7 +4070,7 @@ function thinkPrint(){
    The rhythm says which topic comes next today: it is matched against today's logged sessions and the next one is auto-selected
    (only when "next" changes, so you can still switch topic any time). */
 function _planSeasonKey(){ try{ const s = getSeason(); return (s && s.startDate) || 'none'; }catch(e){ return 'none'; } }
-function getPlan(){ const p = ls.get('sq_plan','null') || {}; return { seasonKey:p.seasonKey||null, order:p.order||[], bottlenecks:p.bottlenecks||[], bnShare:(p.bnShare==null?60:p.bnShare), history:p.history||[], at:p.at||0 }; }
+function getPlan(){ const p = ls.get('sq_plan','null') || {}; return { seasonKey:p.seasonKey||null, order:(p.order||[]).map(o=>typeof o==='string'?{id:o,mins:90,rest:''}:{id:o.id,mins:(+o.mins>0?+o.mins:90),rest:o.rest||''}), bottlenecks:p.bottlenecks||[], bnShare:(p.bnShare==null?60:p.bnShare), history:p.history||[], at:p.at||0 }; }
 function savePlan(p){
   const key = _planSeasonKey(), old = ls.get('sq_plan','null');
   p.history = p.history || [];
@@ -4075,10 +4079,50 @@ function savePlan(p){
 }
 function _rhythmToday(order){
   const t0 = new Date(); t0.setHours(0,0,0,0);
-  const cnt = {}; getSess().filter(s=>s.stop && (s.startTime||0) >= t0.getTime()).forEach(s=>{ cnt[s.skillId] = (cnt[s.skillId]||0)+1; });
+  const cnt = {}; getSess().filter(s=>s.stop && !s.splitFrom && (s.startTime||0) >= t0.getTime()).forEach(s=>{ cnt[s.skillId] = (cnt[s.skillId]||0)+1; });
   const seen = {}; let next = -1;
-  const steps = order.map((id,i)=>{ seen[id] = (seen[id]||0)+1; const done = (cnt[id]||0) >= seen[id]; if(!done && next<0) next = i; return {id, done}; });
+  const steps = order.map((o,i)=>{ const id = o.id; seen[id] = (seen[id]||0)+1; const done = (cnt[id]||0) >= seen[id]; if(!done && next<0) next = i; return {id, done, mins:o.mins, rest:o.rest}; });
   return { steps, next };
+}
+/* every logged session counts as one 90-minute block (a pomodoro run = one block); a split block credits `mins`/90 to the step's skill and the rest to its rest-skill */
+function _planBlocks(list){
+  const byId = {}; list.forEach(s=>byId[s.id]=s);
+  const g = {};
+  list.forEach(s=>{
+    const root = s.splitFrom ? (byId[s.splitFrom]||s) : s;
+    const base = String(root.description||'').replace(/ · R\d+$/,'');
+    const key = dayKey(new Date(root.startTime))+'|'+root.skillId+'|'+base;
+    const o = g[key] = g[key] || {day:dayKey(new Date(root.startTime)), skill:root.skillId, main:0, rest:{}};
+    if(s.splitFrom && byId[s.splitFrom]) o.rest[s.skillId] = (o.rest[s.skillId]||0)+(s.mins||0); else o.main += (s.mins||0);
+  });
+  const bySkill = {}, byDay = {};
+  Object.values(g).forEach(o=>{
+    const restTot = Object.values(o.rest).reduce((a,b)=>a+b,0), tot = o.main + restTot; if(tot<=0) return;
+    const blocks = Math.max(1, Math.round(tot/90)), M = blocks*90;
+    bySkill[o.skill] = (bySkill[o.skill]||0) + M*o.main/tot;
+    Object.keys(o.rest).forEach(k=>{ bySkill[k] = (bySkill[k]||0) + M*o.rest[k]/tot; });
+    byDay[o.day] = (byDay[o.day]||0) + M;
+  });
+  return { bySkill, byDay };
+}
+/* called right before a finished session is stored: cuts it into step part + rest part per the rhythm */
+function _rhythmSplit(session){
+  try{
+    const p = getPlan(); if(!p.order.length) return null;
+    const { next } = _rhythmToday(p.order);
+    let idx = (next>=0 && p.order[next].id===session.skillId) ? next : p.order.findIndex(o=>o.id===session.skillId);
+    const cfg = p.order[idx]; if(!cfg || !cfg.rest || !(cfg.mins>0 && cfg.mins<90) || cfg.rest===session.skillId) return null;
+    const ratio = cfg.mins/90, mainMins = Math.max(1, Math.round(session.mins*ratio)), restMins = session.mins - mainMins; if(restMins<1) return null;
+    const mainDur = Math.round(session.duration*ratio), cut = session.startTime + mainDur*1000;
+    const rest = Object.assign({}, session, { id:uid(), skillId:cfg.rest, description:(session.description||'Session')+' · rest of block', startTime:cut, start:new Date(cut).toISOString(), duration:session.duration-mainDur, mins:restMins, duration_minutes:restMins, splitFrom:session.id, deviations:[], devNote:undefined, note:undefined });
+    session.mins = mainMins; session.duration_minutes = mainMins; session.duration = mainDur; session.endTime = cut; session.stop = new Date(cut).toISOString();
+    return rest;
+  }catch(e){ console.error('rhythm split', e); return null; }
+}
+function _creditMins(sid, m){
+  const data = getData(); if(!data[sid]) data[sid] = {totalMins:0, rank:'Novice'};
+  const prev = data[sid].rank; data[sid].totalMins += m; const nr = getRank(data[sid].totalMins).name; data[sid].rank = nr; ls.set('sq_skill_data', data);
+  const sk = skills.find(x=>x.id===sid); if(sk){ sk.totalMins = data[sid].totalMins; sk.rank = nr; if(nr!==prev) luQueue.push({skill:sk,newRank:nr}); }
 }
 let _rhythmLastNext = null;
 function renderRhythm(){
@@ -4091,17 +4135,17 @@ function renderRhythm(){
   const { steps, next } = _rhythmToday(p.order);
   const chips = steps.map((st,i)=>{ const k = sk(st.id); if(!k) return '';
     const isNext = i===next;
-    return `<button onclick="selSkill('${k.id}')" style="padding:5px 9px;border-radius:7px;font-family:var(--mono);font-size:10px;cursor:pointer;border:1px solid ${isNext?'var(--gold2)':'var(--b2)'};background:${st.done?'var(--green)':isNext?'var(--gold2)':'var(--s2)'};color:${st.done?'#fff':isNext?'#000':'var(--text)'}">${st.done?'✓ ':isNext?'▶ ':''}${esc(k.emoji||'')} ${esc(k.name)}</button>`; }).join('<span style="color:var(--muted2);font-size:10px">→</span>');
+    return `<button onclick="selSkill('${k.id}')" style="padding:5px 9px;border-radius:7px;font-family:var(--mono);font-size:10px;cursor:pointer;border:1px solid ${isNext?'var(--gold2)':'var(--b2)'};background:${st.done?'var(--green)':isNext?'var(--gold2)':'var(--s2)'};color:${st.done?'#fff':isNext?'#000':'var(--text)'}">${st.done?'✓ ':isNext?'▶ ':''}${esc(k.emoji||'')} ${esc(k.name)}${st.rest&&st.mins<90?' · '+st.mins+'′':''}</button>${st.rest&&st.mins<90&&sk(st.rest)?`<span style="font-size:9px;color:var(--muted2)">+${90-st.mins}′ ${esc(sk(st.rest).emoji||'')}</span>`:''}`; }).join('<span style="color:var(--muted2);font-size:10px">→</span>');
   // time on bottlenecks this season
   const season = (()=>{ try{ return getSeason(); }catch(e){ return null; } })();
   const since = season && season.startDate ? new Date(season.startDate+'T00:00:00').getTime() : Date.now()-28*864e5;
-  const ss = getSess().filter(s=>s.stop && (s.startTime||0) >= since), total = ss.reduce((a,s)=>a+(s.mins||0),0);
-  const minsFor = id => ss.filter(s=>s.skillId===id).reduce((a,s)=>a+(s.mins||0),0);
+  const bl = _planBlocks(getSess().filter(s=>s.stop && (s.startTime||0) >= since)), total = Object.values(bl.bySkill).reduce((a,b)=>a+b,0);
+  const minsFor = id => bl.bySkill[id]||0;
   const linked = [...new Set(p.bottlenecks.map(b=>b.skillId).filter(Boolean))];
   const bnMins = linked.reduce((a,id)=>a+minsFor(id),0), pct = total ? Math.round(bnMins/total*100) : 0;
   const fmt = m => (m/60).toFixed(1)+'h';
   const fm = m => m>=60 ? Math.floor(m/60)+'h'+(Math.round(m%60)?String(Math.round(m%60)).padStart(2,'0'):'') : Math.round(m)+' min';
-  const dayKeys = new Set(ss.map(s=>dayKey(new Date(s.startTime)))), activeDays = dayKeys.size, avgDay = activeDays ? total/activeDays : 0;
+  const activeDays = Object.keys(bl.byDay).length, avgDay = activeDays ? total/activeDays : 0;
   const poolMins = avgDay * (p.bnShare/100), wSum = p.bottlenecks.reduce((a,b)=>a+(+b.weight>0?+b.weight:1),0) || 1;
   const stale = p.seasonKey && p.seasonKey !== _planSeasonKey();
   const bn = p.bottlenecks.map(b=>{ const k = b.skillId && sk(b.skillId);
@@ -4115,26 +4159,30 @@ function renderRhythm(){
     ${p.bottlenecks.length&&avgDay?`<div class="qs-foot" style="border-top:none;padding-top:4px">Avg work day <b>${fm(avgDay)}</b> (${activeDays} active day${activeDays===1?'':'s'}, rest days not counted) · ${p.bnShare}% of it for bottlenecks = ${fm(poolMins)}</div>`:''}
     ${bn}
     ${linked.length&&total?`<div class="qs-foot">${pct}% of this season's time (${fmt(bnMins)} of ${fmt(total)}) went to skills linked to bottlenecks${pct<40?' — most of it is going elsewhere':''}</div>`:''}</div>`;
-  if(next>=0 && !activeTimer){ const nid = p.order[next]; if(nid !== _rhythmLastNext){ _rhythmLastNext = nid; if(sk(nid)) selSkill(nid); } }
+  if(next>=0 && !activeTimer){ const nid = p.order[next].id; if(nid !== _rhythmLastNext){ _rhythmLastNext = nid; if(sk(nid)) selSkill(nid); } }
 }
 function openPlanEditor(){
   document.getElementById('pl-ov')?.remove();
-  const p = getPlan(), order = p.order.slice(), bns = p.bottlenecks.map(b=>({...b}));
+  const p = getPlan(), order = p.order.map(o=>({...o})), bns = p.bottlenecks.map(b=>({...b}));
   const ov = document.createElement('div'); ov.id = 'pl-ov';
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:950;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:24px 0 60px';
   const inp = 'background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:6px;font-family:var(--mono);font-size:11px;border-radius:5px;width:100%;box-sizing:border-box;';
   const lbl = 'font-family:var(--mono);font-size:9px;letter-spacing:1px;color:var(--muted2);text-transform:uppercase;margin:14px 0 6px';
   const skOpts = sel => '<option value="">— none —</option>' + skills.map(s=>`<option value="${s.id}"${s.id===sel?' selected':''}>${esc((s.emoji||'')+' '+s.name)}</option>`).join('');
   const draw = () => {
-    ov.querySelector('#pl-order').innerHTML = order.map((id,i)=>`<div style="display:flex;gap:5px;margin-bottom:5px;align-items:center"><span style="width:16px;font-size:10px;color:var(--muted2)">${i+1}</span>
-      <select data-o="${i}" style="${inp}flex:1">${skOpts(id).replace('<option value="">— none —</option>','')}</select>
-      <button class="sm-btn tk-btn" data-up="${i}">↑</button><button class="sm-btn tk-btn" data-dn="${i}">↓</button><button class="sm-btn tk-btn" data-rm="${i}" style="color:var(--verm)">✕</button></div>`).join('') || '<div style="font-size:10px;color:var(--muted2)">No steps yet.</div>';
+    ov.querySelector('#pl-order').innerHTML = order.map((o,i)=>`<div style="border:1px solid var(--b2);border-radius:8px;padding:7px;margin-bottom:6px"><div style="display:flex;gap:5px;align-items:center"><span style="width:16px;font-size:10px;color:var(--muted2)">${i+1}</span>
+      <select data-o="${i}" style="${inp}flex:1">${skOpts(o.id).replace('<option value="">— none —</option>','')}</select>
+      <button class="sm-btn tk-btn" data-up="${i}">↑</button><button class="sm-btn tk-btn" data-dn="${i}">↓</button><button class="sm-btn tk-btn" data-rm="${i}" style="color:var(--verm)">✕</button></div>
+      <div style="display:flex;gap:6px;align-items:center;margin-top:5px;font-size:10px;color:var(--muted2)">first <input data-om="${i}" type="number" min="10" max="90" step="5" value="${o.mins||90}" style="${inp}width:56px"> of 90 min
+      ${(o.mins||90)<90?`→ rest <select data-or="${i}" style="${inp}flex:1">${skOpts(o.rest)}</select>`:'<span style="opacity:.6">(whole session)</span>'}</div></div>`).join('') || '<div style="font-size:10px;color:var(--muted2)">No steps yet.</div>';
     ov.querySelector('#pl-bn').innerHTML = bns.map((b,i)=>`<div style="border:1px solid var(--b2);border-radius:8px;padding:8px;margin-bottom:8px">
       <textarea data-bt="${i}" rows="2" placeholder="Bottleneck — what actually limits me" style="${inp}">${esc(b.text||'')}</textarea>
       <input data-bw="${i}" placeholder="What I should work on" value="${esc(b.work||'')}" style="${inp}margin-top:5px">
       <div style="display:flex;gap:5px;margin-top:5px;align-items:center"><span style="font-size:9px;color:var(--muted2)">weight</span><input data-bg="${i}" type="number" min="1" step="1" value="${+b.weight>0?+b.weight:1}" style="${inp}width:52px"></div>
       <div style="display:flex;gap:5px;margin-top:5px"><select data-bs="${i}" style="${inp}flex:1">${skOpts(b.skillId)}</select><button class="sm-btn tk-btn" data-bd="${i}" style="color:var(--verm)">✕</button></div></div>`).join('');
-    ov.querySelectorAll('[data-o]').forEach(e=>e.onchange=()=>{ order[+e.dataset.o] = e.value; });
+    ov.querySelectorAll('[data-o]').forEach(e=>e.onchange=()=>{ order[+e.dataset.o].id = e.value; });
+    ov.querySelectorAll('[data-om]').forEach(e=>e.onchange=()=>{ const v = Math.min(90,Math.max(10,parseInt(e.value)||90)); order[+e.dataset.om].mins = v; if(v>=90) order[+e.dataset.om].rest=''; draw(); });
+    ov.querySelectorAll('[data-or]').forEach(e=>e.onchange=()=>{ order[+e.dataset.or].rest = e.value; });
     ov.querySelectorAll('[data-up]').forEach(e=>e.onclick=()=>{ const i=+e.dataset.up; if(i>0){ [order[i-1],order[i]]=[order[i],order[i-1]]; draw(); } });
     ov.querySelectorAll('[data-dn]').forEach(e=>e.onclick=()=>{ const i=+e.dataset.dn; if(i<order.length-1){ [order[i+1],order[i]]=[order[i],order[i+1]]; draw(); } });
     ov.querySelectorAll('[data-rm]').forEach(e=>e.onclick=()=>{ order.splice(+e.dataset.rm,1); draw(); });
@@ -4155,10 +4203,10 @@ function openPlanEditor(){
     <button id="pl-save" class="sm-btn" style="width:100%;margin-top:16px;padding:10px;font-size:11px;border-color:var(--gold);color:var(--gold)">Save</button></div>`;
   document.body.appendChild(ov); draw();
   ov.querySelector('#pl-x').onclick = ()=>ov.remove();
-  ov.querySelector('#pl-addo').onclick = ()=>{ order.push(skills[0]?skills[0].id:''); draw(); };
+  ov.querySelector('#pl-addo').onclick = ()=>{ order.push({id:skills[0]?skills[0].id:'', mins:90, rest:''}); draw(); };
   ov.querySelector('#pl-addb').onclick = ()=>{ bns.push({id:uid(), text:'', work:'', skillId:''}); draw(); };
   ov.querySelector('#pl-save').onclick = ()=>{
-    const np = getPlan(); np.order = order.filter(Boolean); np.bnShare = Math.min(100,Math.max(0,parseInt(ov.querySelector('#pl-share').value)||0)); np.bottlenecks = bns.filter(b=>(b.text||'').trim()||(b.work||'').trim());
+    const np = getPlan(); np.order = order.filter(o=>o.id).map(o=>({id:o.id, mins:o.mins||90, rest:(o.mins||90)<90?(o.rest||''):''})); np.bnShare = Math.min(100,Math.max(0,parseInt(ov.querySelector('#pl-share').value)||0)); np.bottlenecks = bns.filter(b=>(b.text||'').trim()||(b.work||'').trim());
     savePlan(np); ov.remove(); _rhythmLastNext = null; renderRhythm(); toast('Season plan saved ✓');
   };
 }
@@ -8734,7 +8782,7 @@ let _cloudSyncDone = false;
 
 // Cloud sessions are the base; local-only sessions are added. For sessions on both sides, keep
 // locally-saved ratings / deviations / notes if the cloud copy doesn't have them yet.
-const _SESS_KEEP_FIELDS = ['quality','energy','trainingTag','note','devNote','deviations','blockIdx','blockStart','blockType','blockTitle','jacob_hardness','jacob_focus'];
+const _SESS_KEEP_FIELDS = ['quality','energy','trainingTag','note','splitFrom','devNote','deviations','blockIdx','blockStart','blockType','blockTitle','jacob_hardness','jacob_focus'];
 function _mergeSessions(cloud, local){
   const lMap = Object.fromEntries((local||[]).map(s=>[s.id,s]));
   const cIds = new Set(cloud.map(s=>s.id));
