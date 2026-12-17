@@ -3880,7 +3880,7 @@ function openBodyPlan(){
     <div style="${lbl}">Quick buttons (comma separated)</div>
     <div style="display:flex;gap:8px"><input id="bd-wb" value="${b.cfg.waterBtns.join(', ')}" style="${inp}flex:1;min-width:0"><input id="bd-pb" value="${b.cfg.proteinBtns.join(', ')}" style="${inp}flex:1;min-width:0"></div>
     <div style="font-size:9px;color:var(--muted);margin-top:3px">water (ml) · protein (g)</div>
-    <button id="bd-save" style="width:100%;margin-top:16px;padding:9px;background:var(--gold2);color:#000;border:none;font-size:12px;font-weight:700;cursor:pointer;border-radius:6px;font-family:var(--mono)">Save</button></div>`;
+    <button id="bd-save" class="sm-btn" style="width:100%;margin-top:16px;padding:10px;font-size:11px;border-color:var(--gold);color:var(--gold)">Save</button></div>`;
   const bindRows = () => {
     ov.querySelectorAll('[data-d]').forEach(e=>{ e.oninput = ()=>{ plan[+e.dataset.d] = e.value; }; });
     ov.querySelectorAll('[data-f]').forEach(btn=>{ btn.onclick = ()=>{ fit[btn.dataset.f] = !fit[btn.dataset.f]; ov.querySelector('#bd-rows').innerHTML = rows(); bindRows(); }; });
@@ -3981,17 +3981,17 @@ function renderThink(){
 .tk-in.down .tk-kid{padding:26px 7px 0 7px}.tk-in.down .tk-kid::before{left:50%;top:0;width:0;height:26px;border-top:none;border-left:1px solid var(--b2)}
 .tk-in.down .tk-kid::after{left:0;right:0;top:0;bottom:auto;border-left:none;border-top:1px solid var(--b2);width:auto}
 .tk-in.down .tk-kid:first-child::after{left:50%}.tk-in.down .tk-kid:last-child::after{right:50%;top:0;bottom:auto}.tk-in.down .tk-kid:only-child::after{display:none}
-.tk-btn{padding:6px 11px;background:var(--s2);border:1px solid var(--b2);color:var(--text);font-family:var(--mono);font-size:10px;cursor:pointer;border-radius:6px}`;
+.tk-btn{padding:6px 11px;font-size:10px}`;
     document.head.appendChild(st);
   }
   const d = getThink(), root = d.trees[_thinkTab];
   el.innerHTML = `<div style="padding:4px 0 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
     <span style="flex:1"></span>
-    <button class="tk-btn" onclick="thinkToggleDir()">${_thinkDir()==='down'?'↕ top-down':'↔ left-right'}</button>
-    <button class="tk-btn" onclick="thinkToggleFit()">${_thinkFitOn()?'⤢ fit to screen: on':'⤢ fit to screen: off'}</button>
-    <button class="tk-btn" onclick="thinkSaveVersion()">💾 save version</button>
-    <button class="tk-btn" onclick="thinkHistory()">🕘 history (${d.versions.length})</button>
-    <button class="tk-btn" onclick="thinkPrint()">🖨 print</button></div>
+    <button class="sm-btn tk-btn" onclick="thinkToggleDir()">${_thinkDir()==='down'?'↕ top-down':'↔ left-right'}</button>
+    <button class="sm-btn tk-btn" onclick="thinkToggleFit()">${_thinkFitOn()?'⤢ fit to screen: on':'⤢ fit to screen: off'}</button>
+    <button class="sm-btn tk-btn" onclick="thinkSaveVersion()">💾 save version</button>
+    <button class="sm-btn tk-btn" onclick="thinkHistory()">🕘 history (${d.versions.length})</button>
+    <button class="sm-btn tk-btn" onclick="thinkPrint()">🖨 print</button></div>
     <div style="font-family:var(--mono);font-size:9px;color:var(--muted2);margin-bottom:4px"><span style="color:var(--gold2)">■</span> I do &nbsp;<span style="color:var(--indigo)">■</span> what can happen &nbsp;<span style="color:var(--green2)">■</span> tool · tap any box to edit or add branches</div>
     <div class="tk-wrap"><div class="tk-in${_thinkDir()==='down'?' down':''}" style="position:relative;display:block;width:max-content;min-width:100%">${_thinkNodeHtml(root)}</div></div>`;
   _thinkLayout(); setTimeout(_thinkLayout, 120);
@@ -4002,7 +4002,7 @@ function thinkEdit(id){
   const d = getThink(), f = _tFind(d.trees[_thinkTab], id); if(!f) return; const n = f.n;
   const ov = document.createElement('div'); ov.id = 'tk-ov';
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:950;display:flex;align-items:center;justify-content:center;padding:16px';
-  const B = 'class="tk-btn"';
+  const B = 'class="sm-btn tk-btn"';
   ov.innerHTML = `<div style="background:var(--b1);border:1px solid var(--b2);border-radius:12px;padding:16px;width:340px;max-width:95vw;font-family:var(--mono)">
     <textarea id="tk-t" rows="3" placeholder="What do I do / what can happen / which tool?" style="width:100%;box-sizing:border-box;background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:8px;font-family:var(--mono);font-size:12px;border-radius:6px">${esc(n.t)}</textarea>
     <div style="display:flex;gap:6px;margin:10px 0;flex-wrap:wrap">${Object.keys(THINK_KINDS).map(k=>`<button ${B} data-k="${k}" style="border-color:${THINK_KINDS[k].c};${n.k===k?'background:'+THINK_KINDS[k].c+';color:#000':''}">${THINK_KINDS[k].l}</button>`).join('')}</div>
@@ -4011,7 +4011,7 @@ function thinkEdit(id){
     <select id="tk-sel" style="width:100%;box-sizing:border-box;background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:6px;font-family:var(--mono);font-size:11px;border-radius:6px;margin-bottom:10px"><option value="">＋ connect to…</option>${_tAll(d.trees[_thinkTab]).filter(z=>z.id!==id&&!(n.links||[]).includes(z.id)).map(z=>`<option value="${z.id}">${esc((z.t||'…').slice(0,50))}</option>`).join('')}</select>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       <button ${B} id="tk-add">＋ branch</button>${f.parent?`<button ${B} id="tk-up">↑</button><button ${B} id="tk-dn">↓</button><button ${B} id="tk-del" style="color:var(--verm)">delete</button>`:''}
-      <span style="flex:1"></span><button ${B} id="tk-ok" style="background:var(--gold2);color:#000">Done</button></div></div>`;
+      <span style="flex:1"></span><button ${B} id="tk-ok" style="border-color:var(--gold);color:var(--gold)">Done</button></div></div>`;
   document.body.appendChild(ov);
   const txt = ov.querySelector('#tk-t'); txt.focus();
   const commit = (fn)=>{ const dd = getThink(), ff = _tFind(dd.trees[_thinkTab], id); if(!ff) return; ff.n.t = txt.value.trim(); if(fn) fn(ff, dd); saveThink(dd); };
@@ -4043,7 +4043,7 @@ function thinkHistory(){
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:950;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:24px 0';
   ov.innerHTML = `<div style="background:var(--b1);border:1px solid var(--b2);border-radius:12px;padding:18px;width:380px;max-width:95vw;font-family:var(--mono);margin:auto">
     <div style="display:flex;justify-content:space-between"><b style="font-size:14px">Version history</b><button id="th-x" style="background:none;border:none;color:var(--muted2);font-size:18px;cursor:pointer">✕</button></div>
-    ${d.versions.length?d.versions.map(v=>`<div style="padding:9px 0;border-top:1px solid var(--b2)"><div style="font-size:9px;color:var(--muted2)">${new Date(v.at).toLocaleString()}</div><div style="font-size:11px;color:var(--text);margin:3px 0 6px">${esc(v.note)}</div><button class="tk-btn" data-r="${v.id}">restore this version</button></div>`).join(''):'<div style="font-size:11px;color:var(--muted2);margin-top:10px">No versions yet. Use "save version" after you change how you think.</div>'}</div>`;
+    ${d.versions.length?d.versions.map(v=>`<div style="padding:9px 0;border-top:1px solid var(--b2)"><div style="font-size:9px;color:var(--muted2)">${new Date(v.at).toLocaleString()}</div><div style="font-size:11px;color:var(--text);margin:3px 0 6px">${esc(v.note)}</div><button class="sm-btn tk-btn" data-r="${v.id}">restore this version</button></div>`).join(''):'<div style="font-size:11px;color:var(--muted2);margin-top:10px">No versions yet. Use "save version" after you change how you think.</div>'}</div>`;
   document.body.appendChild(ov);
   ov.querySelector('#th-x').onclick = ()=>ov.remove();
   ov.addEventListener('click', e=>{ if(e.target===ov) ov.remove(); });
@@ -4123,11 +4123,11 @@ function openPlanEditor(){
   const draw = () => {
     ov.querySelector('#pl-order').innerHTML = order.map((id,i)=>`<div style="display:flex;gap:5px;margin-bottom:5px;align-items:center"><span style="width:16px;font-size:10px;color:var(--muted2)">${i+1}</span>
       <select data-o="${i}" style="${inp}flex:1">${skOpts(id).replace('<option value="">— none —</option>','')}</select>
-      <button class="tk-btn" data-up="${i}">↑</button><button class="tk-btn" data-dn="${i}">↓</button><button class="tk-btn" data-rm="${i}" style="color:var(--verm)">✕</button></div>`).join('') || '<div style="font-size:10px;color:var(--muted2)">No steps yet.</div>';
+      <button class="sm-btn tk-btn" data-up="${i}">↑</button><button class="sm-btn tk-btn" data-dn="${i}">↓</button><button class="sm-btn tk-btn" data-rm="${i}" style="color:var(--verm)">✕</button></div>`).join('') || '<div style="font-size:10px;color:var(--muted2)">No steps yet.</div>';
     ov.querySelector('#pl-bn').innerHTML = bns.map((b,i)=>`<div style="border:1px solid var(--b2);border-radius:8px;padding:8px;margin-bottom:8px">
       <textarea data-bt="${i}" rows="2" placeholder="Bottleneck — what actually limits me" style="${inp}">${esc(b.text||'')}</textarea>
       <input data-bw="${i}" placeholder="What I should work on" value="${esc(b.work||'')}" style="${inp}margin-top:5px">
-      <div style="display:flex;gap:5px;margin-top:5px"><select data-bs="${i}" style="${inp}flex:1">${skOpts(b.skillId)}</select><button class="tk-btn" data-bd="${i}" style="color:var(--verm)">✕</button></div></div>`).join('');
+      <div style="display:flex;gap:5px;margin-top:5px"><select data-bs="${i}" style="${inp}flex:1">${skOpts(b.skillId)}</select><button class="sm-btn tk-btn" data-bd="${i}" style="color:var(--verm)">✕</button></div></div>`).join('');
     ov.querySelectorAll('[data-o]').forEach(e=>e.onchange=()=>{ order[+e.dataset.o] = e.value; });
     ov.querySelectorAll('[data-up]').forEach(e=>e.onclick=()=>{ const i=+e.dataset.up; if(i>0){ [order[i-1],order[i]]=[order[i],order[i-1]]; draw(); } });
     ov.querySelectorAll('[data-dn]').forEach(e=>e.onclick=()=>{ const i=+e.dataset.dn; if(i<order.length-1){ [order[i+1],order[i]]=[order[i],order[i+1]]; draw(); } });
@@ -4140,11 +4140,11 @@ function openPlanEditor(){
   ov.innerHTML = `<div style="background:var(--b1);border:1px solid var(--b2);border-radius:12px;padding:18px;width:400px;max-width:95vw;margin:auto;font-family:var(--mono)">
     <div style="display:flex;justify-content:space-between;align-items:center"><div style="font-family:var(--serif);font-size:18px;font-weight:900">律 Season plan</div><button id="pl-x" style="background:none;border:none;color:var(--muted2);font-size:20px;cursor:pointer">✕</button></div>
     <div style="${lbl}">Daily rhythm — the order of topics (no hours)</div><div id="pl-order"></div>
-    <button class="tk-btn" id="pl-addo" style="margin-top:4px">＋ add step</button>
+    <button class="sm-btn tk-btn" id="pl-addo" style="margin-top:4px">＋ add step</button>
     <div style="${lbl}">Bottlenecks this season</div><div id="pl-bn"></div>
-    <button class="tk-btn" id="pl-addb">＋ add bottleneck</button>
+    <button class="sm-btn tk-btn" id="pl-addb">＋ add bottleneck</button>
     <div style="font-size:9px;color:var(--muted);margin-top:8px">Link a bottleneck to a skill to see how much of the season's time actually goes to it.</div>
-    <button id="pl-save" style="width:100%;margin-top:16px;padding:9px;background:var(--gold2);color:#000;border:none;font-size:12px;font-weight:700;cursor:pointer;border-radius:6px;font-family:var(--mono)">Save</button></div>`;
+    <button id="pl-save" class="sm-btn" style="width:100%;margin-top:16px;padding:10px;font-size:11px;border-color:var(--gold);color:var(--gold)">Save</button></div>`;
   document.body.appendChild(ov); draw();
   ov.querySelector('#pl-x').onclick = ()=>ov.remove();
   ov.querySelector('#pl-addo').onclick = ()=>{ order.push(skills[0]?skills[0].id:''); draw(); };
