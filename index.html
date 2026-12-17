@@ -1503,6 +1503,9 @@ body.light .page-watermark { opacity: .2; }
     <!-- Night check-in (morning, about last night) -->
     <div id="night-card"></div>
 
+    <!-- Season plan: daily rhythm + bottlenecks -->
+    <div id="rhythm-card"></div>
+
     <!-- Season card -->
     <div id="season-card"></div>
 
@@ -2434,6 +2437,7 @@ async function bootFromCloud(){
       if(d.nightItems){ const _ln = ls.get('sq_night_items','null'); if(!_ln || (d.nightItems.updatedAt||0) >= (_ln.updatedAt||0)) ls.set('sq_night_items', d.nightItems); }
       if(d.body){ ls.set('sq_body', _mergeBody(d.body, ls.get('sq_body','null'))); }
       if(d.think){ const _lt = ls.get('sq_think','null'); if(!_lt || (d.think.at||0) >= (_lt.at||0)) ls.set('sq_think', d.think); }
+      if(d.plan){ const _lp = ls.get('sq_plan','null'); if(!_lp || (d.plan.at||0) >= (_lp.at||0)) ls.set('sq_plan', d.plan); }
       if(d.problems){
         const localP = ls.get('sq_problems','[]');
         const cloudPIds = new Set(d.problems.map(p=>p.id));
@@ -2665,6 +2669,7 @@ async function refreshFromCloud(){
       if(d.nightItems){ const _ln = ls.get('sq_night_items','null'); if(!_ln || (d.nightItems.updatedAt||0) >= (_ln.updatedAt||0)) ls.set('sq_night_items', d.nightItems); }
       if(d.body){ ls.set('sq_body', _mergeBody(d.body, ls.get('sq_body','null'))); }
       if(d.think){ const _lt = ls.get('sq_think','null'); if(!_lt || (d.think.at||0) >= (_lt.at||0)) ls.set('sq_think', d.think); }
+      if(d.plan){ const _lp = ls.get('sq_plan','null'); if(!_lp || (d.plan.at||0) >= (_lp.at||0)) ls.set('sq_plan', d.plan); }
       if(d.problems){
         const localP = ls.get('sq_problems','[]');
         const cloudPIds = new Set(d.problems.map(p=>p.id));
@@ -2782,6 +2787,7 @@ async function manualSync(){
 function renderApp(){
   try { renderPills(); }    catch(e){ console.error('renderPills:', e); }
   try { renderNight(); }    catch(e){ console.error('renderNight:', e); }
+  try { renderRhythm(); }   catch(e){ console.error('renderRhythm:', e); }
   try { renderSeason(); }   catch(e){ console.error('renderSeason:', e); }
   try { renderLevers(); }   catch(e){ console.error('renderLevers:', e); }
   try { renderDaily(); }    catch(e){ console.error('renderDaily:', e); }
@@ -4054,6 +4060,101 @@ function thinkPrint(){
   w.document.write(`<html><head><title>Thinking method</title></head><body style="font-family:Arial,sans-serif;font-size:14px;padding:24px"><h2>How I think</h2>${out(d.trees[_thinkTab],0)}<script>setTimeout(function(){print()},300)<\/script></body></html>`);
   w.document.close();
 }
+
+/* ── SEASON PLAN: daily rhythm (ordered topics, no hours) + bottlenecks ────────
+   sq_plan = { seasonKey, order:[skillId,...], bottlenecks:[{id,text,work,skillId}], history:[...], at } — synced (data.plan), newest `at` wins.
+   The rhythm says which topic comes next today: it is matched against today's logged sessions and the next one is auto-selected
+   (only when "next" changes, so you can still switch topic any time). */
+function _planSeasonKey(){ try{ const s = getSeason(); return (s && s.startDate) || 'none'; }catch(e){ return 'none'; } }
+function getPlan(){ const p = ls.get('sq_plan','null') || {}; return { seasonKey:p.seasonKey||null, order:p.order||[], bottlenecks:p.bottlenecks||[], history:p.history||[], at:p.at||0 }; }
+function savePlan(p){
+  const key = _planSeasonKey(), old = ls.get('sq_plan','null');
+  p.history = p.history || [];
+  if(old && old.seasonKey && old.seasonKey !== key && (old.order||[]).length+(old.bottlenecks||[]).length) p.history.unshift({seasonKey:old.seasonKey, order:old.order||[], bottlenecks:old.bottlenecks||[]});
+  p.history = p.history.slice(0,8); p.seasonKey = key; p.at = Date.now(); ls.set('sq_plan', p); pushSync();
+}
+function _rhythmToday(order){
+  const t0 = new Date(); t0.setHours(0,0,0,0);
+  const cnt = {}; getSess().filter(s=>s.stop && (s.startTime||0) >= t0.getTime()).forEach(s=>{ cnt[s.skillId] = (cnt[s.skillId]||0)+1; });
+  const seen = {}; let next = -1;
+  const steps = order.map((id,i)=>{ seen[id] = (seen[id]||0)+1; const done = (cnt[id]||0) >= seen[id]; if(!done && next<0) next = i; return {id, done}; });
+  return { steps, next };
+}
+let _rhythmLastNext = null;
+function renderRhythm(){
+  const el = document.getElementById('rhythm-card'); if(!el) return;
+  const p = getPlan(), sk = id => skills.find(s=>s.id===id);
+  if(!p.order.length && !p.bottlenecks.length){
+    el.innerHTML = `<div class="qs-card" style="margin-bottom:14px"><div class="qs-head"><div class="qs-title"><b>律</b>Season plan</div><button class="qs-edit" onclick="openPlanEditor()">set up</button></div>
+      <div class="qs-foot">Set your daily rhythm (which topic comes after which) and this season's bottlenecks.</div></div>`; return;
+  }
+  const { steps, next } = _rhythmToday(p.order);
+  const chips = steps.map((st,i)=>{ const k = sk(st.id); if(!k) return '';
+    const isNext = i===next;
+    return `<button onclick="selSkill('${k.id}')" style="padding:5px 9px;border-radius:7px;font-family:var(--mono);font-size:10px;cursor:pointer;border:1px solid ${isNext?'var(--gold2)':'var(--b2)'};background:${st.done?'var(--green)':isNext?'var(--gold2)':'var(--s2)'};color:${st.done?'#fff':isNext?'#000':'var(--text)'}">${st.done?'✓ ':isNext?'▶ ':''}${esc(k.emoji||'')} ${esc(k.name)}</button>`; }).join('<span style="color:var(--muted2);font-size:10px">→</span>');
+  // time on bottlenecks this season
+  const season = (()=>{ try{ return getSeason(); }catch(e){ return null; } })();
+  const since = season && season.startDate ? new Date(season.startDate+'T00:00:00').getTime() : Date.now()-28*864e5;
+  const ss = getSess().filter(s=>s.stop && (s.startTime||0) >= since), total = ss.reduce((a,s)=>a+(s.mins||0),0);
+  const minsFor = id => ss.filter(s=>s.skillId===id).reduce((a,s)=>a+(s.mins||0),0);
+  const linked = [...new Set(p.bottlenecks.map(b=>b.skillId).filter(Boolean))];
+  const bnMins = linked.reduce((a,id)=>a+minsFor(id),0), pct = total ? Math.round(bnMins/total*100) : 0;
+  const fmt = m => (m/60).toFixed(1)+'h';
+  const stale = p.seasonKey && p.seasonKey !== _planSeasonKey();
+  const bn = p.bottlenecks.map(b=>{ const k = b.skillId && sk(b.skillId);
+    return `<div style="padding:6px 0;border-top:1px dotted var(--b2)"><div style="font-family:var(--mono);font-size:11px;color:var(--text)">⚠ ${esc(b.text||'…')}</div>
+      ${b.work?`<div style="font-family:var(--mono);font-size:10px;color:var(--gold2);margin-top:2px">→ ${esc(b.work)}</div>`:''}
+      ${k?`<div style="font-family:var(--mono);font-size:9px;color:var(--muted2);margin-top:2px">${esc(k.emoji||'')} ${esc(k.name)} · ${fmt(minsFor(k.id))} this season</div>`:''}</div>`; }).join('');
+  el.innerHTML = `<div class="qs-card" style="margin-bottom:14px"><div class="qs-head"><div class="qs-title"><b>律</b>Season plan</div><button class="qs-edit" onclick="openPlanEditor()">edit</button></div>
+    ${stale?'<div class="qs-foot" style="color:var(--verm)">New season — review your rhythm and bottlenecks.</div>':''}
+    ${p.order.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0">${chips}</div>`:''}
+    ${bn}
+    ${linked.length&&total?`<div class="qs-foot">${pct}% of this season's time (${fmt(bnMins)} of ${fmt(total)}) went to skills linked to bottlenecks${pct<40?' — most of it is going elsewhere':''}</div>`:''}</div>`;
+  if(next>=0 && !activeTimer){ const nid = p.order[next]; if(nid !== _rhythmLastNext){ _rhythmLastNext = nid; if(sk(nid)) selSkill(nid); } }
+}
+function openPlanEditor(){
+  document.getElementById('pl-ov')?.remove();
+  const p = getPlan(), order = p.order.slice(), bns = p.bottlenecks.map(b=>({...b}));
+  const ov = document.createElement('div'); ov.id = 'pl-ov';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:950;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:24px 0 60px';
+  const inp = 'background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:6px;font-family:var(--mono);font-size:11px;border-radius:5px;width:100%;box-sizing:border-box;';
+  const lbl = 'font-family:var(--mono);font-size:9px;letter-spacing:1px;color:var(--muted2);text-transform:uppercase;margin:14px 0 6px';
+  const skOpts = sel => '<option value="">— none —</option>' + skills.map(s=>`<option value="${s.id}"${s.id===sel?' selected':''}>${esc((s.emoji||'')+' '+s.name)}</option>`).join('');
+  const draw = () => {
+    ov.querySelector('#pl-order').innerHTML = order.map((id,i)=>`<div style="display:flex;gap:5px;margin-bottom:5px;align-items:center"><span style="width:16px;font-size:10px;color:var(--muted2)">${i+1}</span>
+      <select data-o="${i}" style="${inp}flex:1">${skOpts(id).replace('<option value="">— none —</option>','')}</select>
+      <button class="tk-btn" data-up="${i}">↑</button><button class="tk-btn" data-dn="${i}">↓</button><button class="tk-btn" data-rm="${i}" style="color:var(--verm)">✕</button></div>`).join('') || '<div style="font-size:10px;color:var(--muted2)">No steps yet.</div>';
+    ov.querySelector('#pl-bn').innerHTML = bns.map((b,i)=>`<div style="border:1px solid var(--b2);border-radius:8px;padding:8px;margin-bottom:8px">
+      <textarea data-bt="${i}" rows="2" placeholder="Bottleneck — what actually limits me" style="${inp}">${esc(b.text||'')}</textarea>
+      <input data-bw="${i}" placeholder="What I should work on" value="${esc(b.work||'')}" style="${inp}margin-top:5px">
+      <div style="display:flex;gap:5px;margin-top:5px"><select data-bs="${i}" style="${inp}flex:1">${skOpts(b.skillId)}</select><button class="tk-btn" data-bd="${i}" style="color:var(--verm)">✕</button></div></div>`).join('');
+    ov.querySelectorAll('[data-o]').forEach(e=>e.onchange=()=>{ order[+e.dataset.o] = e.value; });
+    ov.querySelectorAll('[data-up]').forEach(e=>e.onclick=()=>{ const i=+e.dataset.up; if(i>0){ [order[i-1],order[i]]=[order[i],order[i-1]]; draw(); } });
+    ov.querySelectorAll('[data-dn]').forEach(e=>e.onclick=()=>{ const i=+e.dataset.dn; if(i<order.length-1){ [order[i+1],order[i]]=[order[i],order[i+1]]; draw(); } });
+    ov.querySelectorAll('[data-rm]').forEach(e=>e.onclick=()=>{ order.splice(+e.dataset.rm,1); draw(); });
+    ov.querySelectorAll('[data-bt]').forEach(e=>e.oninput=()=>{ bns[+e.dataset.bt].text = e.value; });
+    ov.querySelectorAll('[data-bw]').forEach(e=>e.oninput=()=>{ bns[+e.dataset.bw].work = e.value; });
+    ov.querySelectorAll('[data-bs]').forEach(e=>e.onchange=()=>{ bns[+e.dataset.bs].skillId = e.value; });
+    ov.querySelectorAll('[data-bd]').forEach(e=>e.onclick=()=>{ bns.splice(+e.dataset.bd,1); draw(); });
+  };
+  ov.innerHTML = `<div style="background:var(--b1);border:1px solid var(--b2);border-radius:12px;padding:18px;width:400px;max-width:95vw;margin:auto;font-family:var(--mono)">
+    <div style="display:flex;justify-content:space-between;align-items:center"><div style="font-family:var(--serif);font-size:18px;font-weight:900">律 Season plan</div><button id="pl-x" style="background:none;border:none;color:var(--muted2);font-size:20px;cursor:pointer">✕</button></div>
+    <div style="${lbl}">Daily rhythm — the order of topics (no hours)</div><div id="pl-order"></div>
+    <button class="tk-btn" id="pl-addo" style="margin-top:4px">＋ add step</button>
+    <div style="${lbl}">Bottlenecks this season</div><div id="pl-bn"></div>
+    <button class="tk-btn" id="pl-addb">＋ add bottleneck</button>
+    <div style="font-size:9px;color:var(--muted);margin-top:8px">Link a bottleneck to a skill to see how much of the season's time actually goes to it.</div>
+    <button id="pl-save" style="width:100%;margin-top:16px;padding:9px;background:var(--gold2);color:#000;border:none;font-size:12px;font-weight:700;cursor:pointer;border-radius:6px;font-family:var(--mono)">Save</button></div>`;
+  document.body.appendChild(ov); draw();
+  ov.querySelector('#pl-x').onclick = ()=>ov.remove();
+  ov.querySelector('#pl-addo').onclick = ()=>{ order.push(skills[0]?skills[0].id:''); draw(); };
+  ov.querySelector('#pl-addb').onclick = ()=>{ bns.push({id:uid(), text:'', work:'', skillId:''}); draw(); };
+  ov.querySelector('#pl-save').onclick = ()=>{
+    const np = getPlan(); np.order = order.filter(Boolean); np.bottlenecks = bns.filter(b=>(b.text||'').trim()||(b.work||'').trim());
+    savePlan(np); ov.remove(); _rhythmLastNext = null; renderRhythm(); toast('Season plan saved ✓');
+  };
+}
+setInterval(()=>{ try{ renderRhythm(); }catch(e){} }, 60000);
 
 /* ── CHECK-IN FEATURE ───────────────────────────────── */
 let _ciTimeout=null, _ciInterval=null;
@@ -8665,6 +8766,7 @@ async function pushCloud(){
     nightItems: ls.get('sq_night_items','null'),
     body: ls.get('sq_body','null'),
     think: ls.get('sq_think','null'),
+    plan: ls.get('sq_plan','null'),
     ...(timerToWrite !== undefined ? { activeTimer: timerToWrite } : {}),
   };
   try {
