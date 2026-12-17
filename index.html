@@ -3253,7 +3253,7 @@ function openSwitchTopic(){
 function openNextRoundEdit(){
   if(!activeTimer) return;
   _switchMode=false;
-  _nextRoundSelId=activeTimer.skillId;
+  _nextRoundSelId=(_rhythmNextSkill()||activeTimer.skillId);
   const titleEl=document.getElementById('next-round-title');
   if(titleEl) titleEl.textContent='NEXT ROUND';
   const pillsEl=document.getElementById('next-round-pills');
@@ -3475,7 +3475,7 @@ function tickTimer(){
           }
           activeTimer.phase='break'; activeTimer.phaseStart=Date.now(); document.getElementById('timer-bar').classList.add('break'); sendNotif('☕ Break','Round '+activeTimer.round+' done.');
         }
-        else{ activeTimer.round++; activeTimer.phase='work'; activeTimer.pw=activeTimer.originalPw||activeTimer.pw; activeTimer.phaseStart=Date.now(); document.getElementById('timer-bar').classList.remove('break'); sendNotif('💪 Work','Round '+activeTimer.round); startCheckin(); }
+        else{ activeTimer.round++; activeTimer.phase='work'; activeTimer.pw=activeTimer.originalPw||activeTimer.pw; activeTimer.phaseStart=Date.now(); document.getElementById('timer-bar').classList.remove('break'); _rhythmApplyToTimer(); sendNotif('💪 Work','Round '+activeTimer.round); startCheckin(); }
         ls.set('sq_active_timer',activeTimer); playBeep(); pushCloud();
       }
       const rm2=Math.max(0,rem),rmm=Math.floor(rm2/60),rss=rm2%60;
@@ -4079,10 +4079,28 @@ function savePlan(p){
 }
 function _rhythmToday(order){
   const t0 = new Date(); t0.setHours(0,0,0,0);
-  const cnt = {}; getSess().filter(s=>s.stop && !s.splitFrom && (s.startTime||0) >= t0.getTime()).forEach(s=>{ cnt[s.skillId] = (cnt[s.skillId]||0)+1; });
-  const seen = {}; let next = -1;
-  const steps = order.map((o,i)=>{ const id = o.id; seen[id] = (seen[id]||0)+1; const done = (cnt[id]||0) >= seen[id]; if(!done && next<0) next = i; return {id, done, mins:o.mins, rest:o.rest}; });
+  const todays = getSess().filter(s=>s.stop && !s.splitFrom && (s.startTime||0) >= t0.getTime()).sort((x,y)=>(x.startTime||0)-(y.startTime||0));
+  const cnt = {}; todays.forEach(s=>{ cnt[s.skillId] = (cnt[s.skillId]||0)+1; });
+  const seen = {};
+  const steps = order.map((o,i)=>{ const id = o.id; seen[id] = (seen[id]||0)+1; const done = (cnt[id]||0) >= seen[id]; return {id, done, mins:o.mins, rest:o.rest}; });
+  // "next" = first undone step AFTER the step you most recently did (wraps to earlier skipped steps)
+  const lastSk = todays.length ? todays[todays.length-1].skillId : null;
+  let lastIdx = -1; if(lastSk) steps.forEach((st,i)=>{ if(st.id===lastSk && st.done) lastIdx = i; });
+  let next = -1;
+  for(let i=lastIdx+1;i<steps.length;i++) if(!steps[i].done){ next = i; break; }
+  if(next<0) next = steps.findIndex(st=>!st.done);
   return { steps, next };
+}
+function _rhythmNextSkill(){ try{ const p = getPlan(); if(!p.order.length) return null; const n = _rhythmToday(p.order).next; return n>=0 ? p.order[n].id : null; }catch(e){ return null; } }
+function _rhythmApplyToTimer(){
+  try{
+    const nx = _rhythmNextSkill(); if(!nx || !activeTimer || nx===activeTimer.skillId) return;
+    const sk = skills.find(x=>x.id===nx); if(!sk) return;
+    activeTimer.skillId = nx;
+    const skEl=document.getElementById('t-skill'); if(skEl) skEl.textContent=sk.emoji+' '+sk.name;
+    const icEl=document.getElementById('t-icon'); if(icEl) icEl.textContent=sk.emoji;
+    toast('Next in your rhythm: '+sk.emoji+' '+sk.name, 3000);
+  }catch(e){}
 }
 /* every logged session counts as one 90-minute block (a pomodoro run = one block); a split block credits `mins`/90 to the step's skill and the rest to its rest-skill */
 function _planBlocks(list){
