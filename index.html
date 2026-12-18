@@ -3489,7 +3489,10 @@ function tickTimer(){
 }
 
 function selSkill(id){ try{ _showLastNote(id); }catch(e){} selSkillId=id; document.querySelectorAll('.skill-pill').forEach(b=>b.classList.toggle('sel',b.dataset.id===id)); document.getElementById('start-btn').disabled=false; }
-function togglePomo(){ const b=document.getElementById('pomo-btn'),r=document.getElementById('pomo-row'),on=b.classList.toggle('on'); r.classList.toggle('show',on); }
+function togglePomo(){ const b=document.getElementById('pomo-btn'),r=document.getElementById('pomo-row'),on=b.classList.toggle('on'); r.classList.toggle('show',on); try{ ls.set('sq_pomo_on', on); }catch(e){} }
+/* pomodoro is the default way to start (90 min work / 15 min break); the choice is remembered */
+function _initPomoDefault(){ try{ const on = ls.get('sq_pomo_on','true') !== false, b=document.getElementById('pomo-btn'), r=document.getElementById('pomo-row'); if(!b||!r) return; b.classList.toggle('on', on); r.classList.toggle('show', on); }catch(e){} }
+_initPomoDefault(); window.addEventListener('load', _initPomoDefault);
 function playBeep(){ try{ const ctx=new(window.AudioContext||window.webkitAudioContext)(); [880,1047].forEach((f,i)=>setTimeout(()=>{ const o=ctx.createOscillator(),g=ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.frequency.value=f; o.type='sine'; g.gain.setValueAtTime(.35,ctx.currentTime); g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.7); o.start(ctx.currentTime); o.stop(ctx.currentTime+.7); },i*350)); }catch(e){} }
 
 /* ── AUTOMATIC DAY PLAN + DEVIATIONS ─────────────────────
