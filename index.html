@@ -10857,7 +10857,7 @@ function syncChessRoads(){   /* only the skill you target gets a road; the rest 
     if(total>0){
       var id='cs-'+cs.id; want[id]=1;
       var startIso=(s.startDate||new Date().toISOString().slice(0,10))+'T00:00:00';
-      var kw=cs.skillId?'':String(cs.name||'').toLowerCase().slice(0,30);
+      var kw=(cs.keyword!=null&&cs.keyword!=='')?cs.keyword:(cs.skillId?'':String(cs.name||'').toLowerCase().slice(0,30));
       var r=rs.filter(function(x){ return x.id===id; })[0];
       if(!r){ rs.push({id:id,auto:true,name:cs.name,total:total,stage:(total>=50?10:5),skillId:cs.skillId||'',keyword:kw,start:startIso,adj:0,paid:0,min:1,art:rs.length%ART.length}); changed=true; }
       else {
@@ -10963,7 +10963,7 @@ function cardHTML(r,c){
     '<div class="lr-board" style="aspect-ratio:'+(cols*1.32).toFixed(2)+' / '+stages+'"><svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice">'+ART[(r.art||0)%ART.length]()+'</svg>'+
     '<div class="lr-grid" style="grid-template-columns:repeat('+cols+',1fr);grid-template-rows:repeat('+stages+',1fr)">'+tiles+'</div>'+
     '<div class="lr-rows" style="grid-template-rows:repeat('+stages+',1fr)">'+rows+'</div></div>'+
-    '<div class="lr-foot"><span>'+eta+'</span><span class="lr-acts"><button data-act="edit" title="Change how many sessions this road takes">✎ sessions</button><button data-act="minus" title="Remove one manually counted session">−1</button><button data-act="plus" title="Count a session done away from the timer">+1</button>'+
+    '<div class="lr-foot"><span>'+eta+'</span><span class="lr-acts"><button data-act="link" title="Choose which sessions count toward this road">🔗 counts</button><button data-act="edit" title="Change how many sessions this road takes">✎ sessions</button><button data-act="minus" title="Remove one manually counted session">−1</button><button data-act="plus" title="Count a session done away from the timer">+1</button>'+
     (r.auto?'<button data-act="untarget" title="Stop targeting this skill">✕ untarget</button>':'<button data-act="del"'+(armDel===r.id?' class="warn"':'')+'>'+(armDel===r.id?'delete? click again':'✕')+'</button>')+'</span></div></div>';
 }
 var lastHTML='';
@@ -11020,6 +11020,31 @@ function onClick(e){
     rs.push({id:'r'+Date.now().toString(36),name:name.slice(0,60),total:total,stage:10,skillId:document.getElementById('lr-f-skill').value||'',
       keyword:(document.getElementById('lr-f-kw').value||'').trim().slice(0,30),start:new Date().toISOString(),adj:done,paid:Math.floor(done/10),art:rs.length%ART.length});
     lsSet(LS,rs); say('✓ Road started — '+name); return closeForm();
+  }
+  if(act==='link'){
+    var c1=b.closest('.lr-card'); if(!c1) return; var id1=c1.getAttribute('data-id'), all1=roads(), r1=all1.filter(function(x){ return x.id===id1; })[0]; if(!r1) return;
+    var sset=null; if(r1.auto){ try{ sset=getSeason(); }catch(e){} }
+    var cs1=sset&&(sset.chessSkills||[]).filter(function(c){ return 'cs-'+c.id===id1; })[0];
+    var curSk=r1.auto?(cs1&&cs1.skillId)||'':(r1.skillId||''), curKw=r1.auto?'':(r1.keyword||'');
+    document.getElementById('lr-link-ov')?.remove();
+    var ov=document.createElement('div'); ov.id='lr-link-ov';
+    ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:950;display:flex;align-items:center;justify-content:center;padding:16px';
+    var opts='<option value="">Any skill (match by description only)</option>'+skillList().map(function(k){ return '<option value="'+esc(k.id)+'"'+(k.id===curSk?' selected':'')+'>'+esc((k.emoji||'')+' '+k.name)+'</option>'; }).join('');
+    var inp='background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:8px;font-family:var(--mono);font-size:11px;border-radius:6px;width:100%;box-sizing:border-box;';
+    ov.innerHTML='<div style="background:var(--b1);border:1px solid var(--b2);border-radius:12px;padding:18px;width:340px;max-width:95vw;font-family:var(--mono)">'+
+      '<div style="font-family:var(--serif);font-size:16px;font-weight:900;margin-bottom:12px">Which sessions count?</div>'+
+      '<div style="font-size:9px;letter-spacing:1px;color:var(--muted2);text-transform:uppercase;margin-bottom:4px">Count sessions of skill</div><select id="lr-l-skill" style="'+inp+'margin-bottom:12px">'+opts+'</select>'+
+      '<div style="font-size:9px;letter-spacing:1px;color:var(--muted2);text-transform:uppercase;margin-bottom:4px">Only if description contains (optional)</div><input id="lr-l-kw" value="'+esc(curKw)+'" placeholder="leave empty to count every session of the skill" style="'+inp+'">'+
+      '<div style="display:flex;gap:8px;margin-top:16px"><button class="sm-btn" id="lr-l-x" style="flex:1">cancel</button><button class="sm-btn" id="lr-l-ok" style="flex:1;border-color:var(--gold);color:var(--gold)">Save</button></div></div>';
+    document.body.appendChild(ov);
+    ov.querySelector('#lr-l-x').onclick=function(){ ov.remove(); };
+    ov.querySelector('#lr-l-ok').onclick=function(){
+      var sk=ov.querySelector('#lr-l-skill').value, kw=(ov.querySelector('#lr-l-kw').value||'').trim().toLowerCase().slice(0,30);
+      if(r1.auto){ if(cs1){ cs1.skillId=sk||null; cs1.keyword=kw; setSeason(sset); } }
+      else { r1.skillId=sk; r1.keyword=kw; lsSet(LS,all1); }
+      ov.remove(); lastHTML=''; refresh(); say('✓ Counting updated');
+    };
+    return;
   }
   if(act==='edit'){
     var c0=b.closest('.lr-card'); if(!c0) return; var id0=c0.getAttribute('data-id'), all0=roads(), r0=all0.filter(function(x){ return x.id===id0; })[0]; if(!r0) return;
