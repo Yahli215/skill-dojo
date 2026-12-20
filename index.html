@@ -1406,6 +1406,7 @@ body.light .page-watermark { opacity: .2; }
       <button class="view-nav-btn"    id="vnav-insights" onclick="switchView('insights')">洞察 Insights</button>
       <button class="view-nav-btn"    id="vnav-methods"  onclick="switchView('methods')">解 Problems</button>
       <button class="view-nav-btn"    id="vnav-think"    onclick="switchView('think')">思 Method</button>
+      <button class="view-nav-btn"    id="vnav-ideas"    onclick="switchView('ideas')">考 Ideas</button>
     </div>
 
     <div id="training-view">
@@ -1668,6 +1669,8 @@ body.light .page-watermark { opacity: .2; }
 
     <!-- ── METHODS VIEW ───────────────────────────────── -->
     <div id="think-view" style="display:none"></div>
+
+    <div id="ideas-view" style="display:none"></div>
 
     <div id="methods-view" style="display:none">
       <div class="ml-filters" id="pt-filters"></div>
@@ -2438,6 +2441,7 @@ async function bootFromCloud(){
       if(d.body){ ls.set('sq_body', _mergeBody(d.body, ls.get('sq_body','null'))); }
       if(d.think){ const _lt = ls.get('sq_think','null'); if(!_lt || (d.think.at||0) >= (_lt.at||0)) ls.set('sq_think', d.think); }
       if(d.plan){ const _lp = ls.get('sq_plan','null'); if(!_lp || (d.plan.at||0) >= (_lp.at||0)) ls.set('sq_plan', d.plan); }
+      if(d.ideas){ const _li = ls.get('sq_ideas','null'); if(!_li || (d.ideas.at||0) >= (_li.at||0)) ls.set('sq_ideas', d.ideas); }
       if(d.problems){
         const localP = ls.get('sq_problems','[]');
         const cloudPIds = new Set(d.problems.map(p=>p.id));
@@ -2670,6 +2674,7 @@ async function refreshFromCloud(){
       if(d.body){ ls.set('sq_body', _mergeBody(d.body, ls.get('sq_body','null'))); }
       if(d.think){ const _lt = ls.get('sq_think','null'); if(!_lt || (d.think.at||0) >= (_lt.at||0)) ls.set('sq_think', d.think); }
       if(d.plan){ const _lp = ls.get('sq_plan','null'); if(!_lp || (d.plan.at||0) >= (_lp.at||0)) ls.set('sq_plan', d.plan); }
+      if(d.ideas){ const _li = ls.get('sq_ideas','null'); if(!_li || (d.ideas.at||0) >= (_li.at||0)) ls.set('sq_ideas', d.ideas); }
       if(d.problems){
         const localP = ls.get('sq_problems','[]');
         const cloudPIds = new Set(d.problems.map(p=>p.id));
@@ -4232,6 +4237,84 @@ function openPlanEditor(){
   };
 }
 setInterval(()=>{ try{ renderRhythm(); }catch(e){} }, 60000);
+
+/* ── IDEAS: typical chess ideas I know, by structure and by general theme ──────
+   sq_ideas = { topics:[{id,cat:'structure'|'general',name,ideas:[{id,t}]}], at } — synced (data.ideas), newest `at` wins.
+   Seeded once with the structure names from the course and five general themes (seed has at=0, so a synced copy always wins). */
+const IDEAS_STRUCTURES = ['The Isolani','Hanging Pawns','Caro-Kann Formation','Slav Formation','The Carlsbad Formation','Stonewall','Grünfeld Centre','Najdorf Type I','Najdorf Type II','The Hedgehog','The Maroczy','Asymmetric Benoni','Symmetric Benoni','KID Type I','KID Type II','KID Type III','Open KID','KID Complex','French Type I','French Type II','French Type III','The 3-3 vs 4-2 Structure','The Panov Structure','The Dragon Formation','The Scheveningen Structure','The Benko Structure','The Closed Ruy Lopez','The Lopez Formation'];
+const IDEAS_GENERAL = ['Exchanges','Pawn structures (general)','Weaknesses','Piece play','King position'];
+let _ideasCat = 'structure', _ideasOpen = new Set(), _ideasQ = '';
+function getIdeas(){
+  let d = ls.get('sq_ideas','null');
+  if(!d || !Array.isArray(d.topics)){
+    d = { topics: [
+      ...IDEAS_STRUCTURES.map((n,i)=>({id:'st'+i, cat:'structure', name:n, ideas:[]})),
+      ...IDEAS_GENERAL.map((n,i)=>({id:'ge'+i, cat:'general', name:n, ideas:[]}))
+    ], at:0 };
+    ls.set('sq_ideas', d);
+  }
+  return d;
+}
+function saveIdeas(d){ d.at = Date.now(); ls.set('sq_ideas', d); pushSync(); }
+function _ideasTopic(d, id){ return d.topics.find(t=>t.id===id); }
+function ideasSetCat(c){ _ideasCat = c; renderIdeas(); }
+function ideasSearch(v){ _ideasQ = v; renderIdeas(true); }
+function ideasToggle(id){ _ideasOpen.has(id) ? _ideasOpen.delete(id) : _ideasOpen.add(id); renderIdeas(); }
+function ideasAdd(id){
+  const inp = document.getElementById('id-new-'+id), t = (inp.value||'').trim(); if(!t) return;
+  const d = getIdeas(), tp = _ideasTopic(d,id); if(!tp) return;
+  tp.ideas.push({id:uid(), t}); saveIdeas(d); renderIdeas(); setTimeout(()=>document.getElementById('id-new-'+id)?.focus(), 30);
+}
+function ideasEdit(id, iid, v){
+  const d = getIdeas(), tp = _ideasTopic(d,id); if(!tp) return; const it = tp.ideas.find(x=>x.id===iid); if(!it) return;
+  v = v.trim(); if(v===it.t) return; if(v) it.t = v; else tp.ideas = tp.ideas.filter(x=>x.id!==iid);
+  saveIdeas(d); renderIdeas();
+}
+function ideasDel(id, iid){ const d = getIdeas(), tp = _ideasTopic(d,id); if(!tp) return; tp.ideas = tp.ideas.filter(x=>x.id!==iid); saveIdeas(d); renderIdeas(); }
+function ideasMove(id, iid, dir){ const d = getIdeas(), tp = _ideasTopic(d,id); if(!tp) return; const a = tp.ideas, i = a.findIndex(x=>x.id===iid), j = i+dir; if(i<0||j<0||j>=a.length) return; [a[i],a[j]] = [a[j],a[i]]; saveIdeas(d); renderIdeas(); }
+function ideasAddTopic(){
+  const n = prompt(_ideasCat==='structure' ? 'Name of the structure:' : 'Name of the theme:'); if(!n||!n.trim()) return;
+  const d = getIdeas(), t = {id:uid(), cat:_ideasCat, name:n.trim().slice(0,60), ideas:[]}; d.topics.push(t); saveIdeas(d); _ideasOpen.add(t.id); renderIdeas();
+}
+function ideasRename(id){ const d = getIdeas(), tp = _ideasTopic(d,id); if(!tp) return; const n = prompt('Rename:', tp.name); if(!n||!n.trim()) return; tp.name = n.trim().slice(0,60); saveIdeas(d); renderIdeas(); }
+function ideasDelTopic(id){
+  const d = getIdeas(), tp = _ideasTopic(d,id); if(!tp) return;
+  if(tp.ideas.length && !confirm('Delete "'+tp.name+'" and its '+tp.ideas.length+' idea(s)?')) return;
+  d.topics = d.topics.filter(x=>x.id!==id); saveIdeas(d); renderIdeas();
+}
+function renderIdeas(keepFocus){
+  const el = document.getElementById('ideas-view'); if(!el) return;
+  const d = getIdeas(), q = _ideasQ.trim().toLowerCase();
+  const inp = 'background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:7px;font-family:var(--mono);font-size:11px;border-radius:6px;box-sizing:border-box;';
+  const topics = d.topics.filter(t=>t.cat===_ideasCat && (!q || t.name.toLowerCase().includes(q) || t.ideas.some(i=>i.t.toLowerCase().includes(q))));
+  const total = d.topics.filter(t=>t.cat===_ideasCat).reduce((a,t)=>a+t.ideas.length,0);
+  const cards = topics.map(t=>{
+    const open = _ideasOpen.has(t.id) || (q && t.ideas.some(i=>i.t.toLowerCase().includes(q)));
+    let body = '';
+    if(open){
+      body = `<div style="padding:4px 12px 12px">` + t.ideas.map((i,ix)=>`<div style="display:flex;gap:6px;align-items:flex-start;margin-bottom:6px">
+          <span style="color:var(--gold2);font-size:11px;padding-top:7px">◆</span>
+          <textarea rows="${Math.max(1,Math.ceil(i.t.length/44))}" onblur="ideasEdit('${t.id}','${i.id}',this.value)" style="${inp}flex:1;width:100%;resize:vertical">${esc(i.t)}</textarea>
+          <button class="sm-btn" onclick="ideasMove('${t.id}','${i.id}',-1)"${ix===0?' disabled':''}>↑</button><button class="sm-btn" onclick="ideasMove('${t.id}','${i.id}',1)"${ix===t.ideas.length-1?' disabled':''}>↓</button>
+          <button class="sm-btn" onclick="ideasDel('${t.id}','${i.id}')" style="color:var(--verm)">✕</button></div>`).join('') +
+        `<div style="display:flex;gap:6px;margin-top:8px"><input id="id-new-${t.id}" placeholder="Add an idea (plan, typical move, tactic…)" onkeydown="if(event.key==='Enter')ideasAdd('${t.id}')" style="${inp}flex:1;min-width:0"><button class="sm-btn" onclick="ideasAdd('${t.id}')" style="border-color:var(--gold);color:var(--gold)">＋ add</button></div>
+        <div style="display:flex;gap:6px;margin-top:10px"><button class="sm-btn" onclick="ideasRename('${t.id}')">rename</button><button class="sm-btn" onclick="ideasDelTopic('${t.id}')" style="color:var(--verm)">delete topic</button></div></div>`;
+    }
+    return `<div style="background:var(--b1);border:1px solid var(--b2);border-radius:10px;margin-bottom:8px">
+      <div onclick="ideasToggle('${t.id}')" style="display:flex;align-items:center;gap:8px;padding:11px 12px;cursor:pointer;font-family:var(--mono);font-size:12px;color:var(--text)">
+        <span style="flex:1">${esc(t.name)}</span><span style="font-size:10px;color:${t.ideas.length?'var(--gold2)':'var(--muted2)'}">${t.ideas.length?t.ideas.length+' idea'+(t.ideas.length===1?'':'s'):'empty'}</span><span style="color:var(--muted2);font-size:10px">${open?'▾':'▸'}</span></div>${body}</div>`;
+  }).join('');
+  const focusId = keepFocus && document.activeElement && document.activeElement.id === 'id-search';
+  el.innerHTML = `<div style="padding:4px 0 12px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+        <button class="sm-btn" onclick="ideasSetCat('structure')" style="${_ideasCat==='structure'?'border-color:var(--gold);color:var(--gold)':''}">Structures</button>
+        <button class="sm-btn" onclick="ideasSetCat('general')" style="${_ideasCat==='general'?'border-color:var(--gold);color:var(--gold)':''}">General</button>
+        <span style="flex:1"></span><span style="font-family:var(--mono);font-size:10px;color:var(--muted2)">${total} ideas</span></div>
+      <input id="id-search" value="${esc(_ideasQ).replace(/"/g,'&quot;')}" placeholder="Search ideas…" oninput="ideasSearch(this.value)" style="${inp}width:100%;margin-bottom:10px">
+      ${cards || '<div style="font-family:var(--mono);font-size:11px;color:var(--muted2);padding:10px 0">Nothing matches.</div>'}
+      <button class="sm-btn" onclick="ideasAddTopic()" style="width:100%;padding:9px;margin-top:4px">＋ add ${_ideasCat==='structure'?'structure':'theme'}</button></div>`;
+  if(focusId){ const s = document.getElementById('id-search'); if(s){ s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
+}
 
 /* ── CHECK-IN FEATURE ───────────────────────────────── */
 let _ciTimeout=null, _ciInterval=null;
@@ -7841,7 +7924,7 @@ function renderReview(){
 let _insightTab = 'archive';
 
 function switchView(view){
-  ['training','habits','tasks','insights','review','methods','think'].forEach(v => {
+  ['training','habits','tasks','insights','review','methods','think','ideas'].forEach(v => {
     const vEl = document.getElementById(`${v}-view`); if(vEl) vEl.style.display = v === view ? '' : 'none';
     const nEl = document.getElementById(`vnav-${v}`); if(nEl) nEl.classList.toggle('on', v === view);
   });
@@ -7851,6 +7934,7 @@ function switchView(view){
   if(view === 'review') renderReview();
   if(view === 'methods') renderMethods();
   if(view === 'think') renderThink();
+  if(view === 'ideas') renderIdeas();
 }
 
 function renderInsights(){ switchInsight(_insightTab); }
@@ -8844,6 +8928,7 @@ async function pushCloud(){
     body: ls.get('sq_body','null'),
     think: ls.get('sq_think','null'),
     plan: ls.get('sq_plan','null'),
+    ideas: ls.get('sq_ideas','null'),
     ...(timerToWrite !== undefined ? { activeTimer: timerToWrite } : {}),
   };
   try {
@@ -10407,13 +10492,20 @@ function habitDefs(){
   (hm.active||[]).forEach(function(h,i){
     if(h.type==='routine-checklist') return;
     var name=String(h.tool||h.problem||'Habit').trim();
-    out.push({id:'hb_'+h.id, stat:'discipline', habitIdx:i,
+    out.push({id:'hb_'+h.id, stat:'discipline', habitIdx:i, after:h.after||'',
       text:(typeof esc==='function'?esc(name):name),
       f:function(){ return [(typeof expCheckedToday==='function'&&expCheckedToday(h))?1:0,1]; },
       show:function(){ return (typeof expWeekCount==='function'?expWeekCount(h):0)+'/7 this week'; }});
   });
   return out;
 }
+window.__editAfter=function(i){
+  try{
+    var hm=getHabitMgr(), h=(hm.active||[])[i]; if(!h) return;
+    var v=prompt('This habit comes after… (e.g. "breakfast", "brushing teeth", or another habit)', h.after||''); if(v===null) return;
+    h.after=v.trim().slice(0,80); saveHabitMgr(hm); refreshQuests(true);
+  }catch(e){}
+};
 window.__toggleHabitQuest=function(i){
   try{ if(typeof toggleDailyCheck==='function') toggleDailyCheck(i); }catch(e){}
   try{ refreshQuests(false); }catch(e){}
@@ -10436,7 +10528,7 @@ function refreshQuests(silent){
     var pct=done?100:Math.max(0,Math.min(100,p[0]/(p[1]||1)*100));
     var show=done?'done':(d.show?d.show(p):(Math.floor(p[0])+' / '+p[1]));
     rows+='<div class="qs-row'+(done?' done':'')+'" data-q="'+id+'"'+(d.habitIdx!=null?' onclick="window.__toggleHabitQuest('+d.habitIdx+')" style="cursor:pointer"':'')+'><div class="qs-seal">済</div>'+
-      '<div class="qs-text">'+d.text+'<div class="qs-mini"><i style="width:'+pct.toFixed(0)+'%;background:'+SC[d.stat]+'"></i></div></div>'+
+      '<div class="qs-text">'+d.text+(d.habitIdx!=null?'<div onclick="event.stopPropagation();window.__editAfter('+d.habitIdx+')" style="font-family:var(--mono);font-size:9px;margin-top:3px;cursor:pointer;color:'+(d.after?'var(--gold2)':'var(--muted2)')+'">⚓ '+(d.after?'after: '+(typeof esc==='function'?esc(d.after):d.after):'＋ after what do I do it?')+'</div>':'')+'<div class="qs-mini"><i style="width:'+pct.toFixed(0)+'%;background:'+SC[d.stat]+'"></i></div></div>'+
       '<div class="qs-prog">'+show+'</div>'+
       '<div class="qs-rew" style="color:'+SC[d.stat]+';border-color:'+SC[d.stat]+'"><b>'+SK[d.stat]+'</b>+'+SN[d.stat]+'</div></div>';
   });
