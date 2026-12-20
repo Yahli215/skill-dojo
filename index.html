@@ -4241,7 +4241,8 @@ setInterval(()=>{ try{ renderRhythm(); }catch(e){} }, 60000);
 /* ── IDEAS: typical chess ideas I know, by structure and by general theme ──────
    sq_ideas = { topics:[{id,cat:'structure'|'general',name,ideas:[{id,t}]}], at } — synced (data.ideas), newest `at` wins.
    Seeded once with the structure names from the course and five general themes (seed has at=0, so a synced copy always wins). */
-const IDEAS_STRUCTURES = ['The Isolani','Hanging Pawns','Caro-Kann Formation','Slav Formation','The Carlsbad Formation','Stonewall','Grünfeld Centre','Najdorf Type I','Najdorf Type II','The Hedgehog','The Maroczy','Asymmetric Benoni','Symmetric Benoni','KID Type I','KID Type II','KID Type III','Open KID','KID Complex','French Type I','French Type II','French Type III','The 3-3 vs 4-2 Structure','The Panov Structure','The Dragon Formation','The Scheveningen Structure','The Benko Structure','The Closed Ruy Lopez','The Lopez Formation'];
+const IDEAS_STRUCTURES = ['The Isolani','Hanging Pawns','Caro-Kann Formation','Slav Formation','The Carlsbad Formation','Stonewall','Grünfeld Centre','Najdorf: pawn on e4','Najdorf: pawn on d5','The Hedgehog','The Maroczy','Asymmetric Benoni','Symmetric Benoni','KID: White pawn on d5, no c-pawns','KID: Black pawn on c5','KID: pawn on c7','Open KID: e- and d-pawns exchanged','KID complex: dxe5 structures','French: f exchanged for e5','French: c exchanged for d','French: advance structure','The 3-3 vs 4-2 Structure','The Panov Structure','The Dragon Formation','The Scheveningen Structure','The Benko Structure','The Closed Ruy Lopez','The Lopez Formation'];
+const IDEAS_RENAMES = {'Najdorf Type I':'Najdorf: pawn on e4','Najdorf Type II':'Najdorf: pawn on d5','KID Type I':'KID: White pawn on d5, no c-pawns','KID Type II':'KID: Black pawn on c5','KID Type III':'KID: pawn on c7','Open KID':'Open KID: e- and d-pawns exchanged','KID Complex':'KID complex: dxe5 structures','French Type I':'French: f exchanged for e5','French Type II':'French: c exchanged for d','French Type III':'French: advance structure'};
 const IDEAS_GENERAL = ['Exchanges','Pawn structures (general)','Weaknesses','Piece play','King position'];
 let _ideasCat = 'structure', _ideasOpen = new Set(), _ideasQ = '';
 function getIdeas(){
@@ -4251,7 +4252,12 @@ function getIdeas(){
       ...IDEAS_STRUCTURES.map((n,i)=>({id:'st'+i, cat:'structure', name:n, ideas:[]})),
       ...IDEAS_GENERAL.map((n,i)=>({id:'ge'+i, cat:'general', name:n, ideas:[]}))
     ], at:0 };
-    ls.set('sq_ideas', d);
+    ls.set('sq_ideas', d); d.renamedV1 = true; ls.set('sq_ideas', d);
+  }
+  if(!d.renamedV1){   /* one-time: replace the old "Type I/II/III" seed names (only where you haven't renamed them yourself) */
+    let ch = false; d.topics.forEach(t=>{ if(t.cat==='structure' && IDEAS_RENAMES[t.name]){ t.name = IDEAS_RENAMES[t.name]; ch = true; } });
+    d.renamedV1 = true;
+    if(ch && d.at>0){ d.at = Date.now(); ls.set('sq_ideas', d); try{ pushSync(); }catch(e){} } else ls.set('sq_ideas', d);
   }
   return d;
 }
