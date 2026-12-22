@@ -4238,87 +4238,48 @@ function openPlanEditor(){
 }
 setInterval(()=>{ try{ renderRhythm(); }catch(e){} }, 60000);
 
-/* ── IDEAS: typical chess ideas I know, by structure and by general theme ──────
-   sq_ideas = { topics:[{id,cat:'structure'|'general',name,ideas:[{id,t}]}], at } — synced (data.ideas), newest `at` wins.
-   Seeded once with the structure names from the course and five general themes (seed has at=0, so a synced copy always wins). */
-const IDEAS_STRUCTURES = ['The Isolani','Hanging Pawns','Caro-Kann Formation','Slav Formation','The Carlsbad Formation','Stonewall','Grünfeld Centre','Najdorf: pawn on e4','Najdorf: pawn on d5','The Hedgehog','The Maroczy','Asymmetric Benoni','Symmetric Benoni','KID: White pawn on d5, no c-pawns','KID: Black pawn on c5','KID: pawn on c7','Open KID: e- and d-pawns exchanged','KID complex: dxe5 structures','French: f exchanged for e5','French: c exchanged for d','French: advance structure','The 3-3 vs 4-2 Structure','The Panov Structure','The Dragon Formation','The Scheveningen Structure','The Benko Structure','The Closed Ruy Lopez','The Lopez Formation'];
-const IDEAS_RENAMES = {'Najdorf Type I':'Najdorf: pawn on e4','Najdorf Type II':'Najdorf: pawn on d5','KID Type I':'KID: White pawn on d5, no c-pawns','KID Type II':'KID: Black pawn on c5','KID Type III':'KID: pawn on c7','Open KID':'Open KID: e- and d-pawns exchanged','KID Complex':'KID complex: dxe5 structures','French Type I':'French: f exchanged for e5','French Type II':'French: c exchanged for d','French Type III':'French: advance structure'};
-const IDEAS_GENERAL = ['Exchanges','Pawn structures (general)','Weaknesses','Piece play','King position'];
-let _ideasCat = 'structure', _ideasOpen = new Set(), _ideasQ = '';
+/* ── IDEAS: one inbox for every interesting chess idea I come across ───────────
+   sq_ideas = { inbox:[{id,t,at,tag}], topics:[old structure/theme groups, kept but no longer shown], at } — synced (data.ideas), newest `at` wins.
+   Old topic ideas were moved into the inbox once (tag = the topic name). */
+let _ideasQ = '';
 function getIdeas(){
   let d = ls.get('sq_ideas','null');
-  if(!d || !Array.isArray(d.topics)){
-    d = { topics: [
-      ...IDEAS_STRUCTURES.map((n,i)=>({id:'st'+i, cat:'structure', name:n, ideas:[]})),
-      ...IDEAS_GENERAL.map((n,i)=>({id:'ge'+i, cat:'general', name:n, ideas:[]}))
-    ], at:0 };
-    ls.set('sq_ideas', d); d.renamedV1 = true; ls.set('sq_ideas', d);
-  }
-  if(!d.renamedV1){   /* one-time: replace the old "Type I/II/III" seed names (only where you haven't renamed them yourself) */
-    let ch = false; d.topics.forEach(t=>{ if(t.cat==='structure' && IDEAS_RENAMES[t.name]){ t.name = IDEAS_RENAMES[t.name]; ch = true; } });
-    d.renamedV1 = true;
-    if(ch && d.at>0){ d.at = Date.now(); ls.set('sq_ideas', d); try{ pushSync(); }catch(e){} } else ls.set('sq_ideas', d);
+  if(!d || typeof d !== 'object'){ d = { inbox:[], topics:[], at:0 }; ls.set('sq_ideas', d); }
+  if(!Array.isArray(d.inbox)){
+    d.inbox = [];
+    (d.topics||[]).forEach(t=>(t.ideas||[]).forEach(i=>d.inbox.push({id:i.id||uid(), t:i.t, at:d.at||0, tag:t.name})));
+    if(d.inbox.length){ d.at = Date.now(); ls.set('sq_ideas', d); try{ pushSync(); }catch(e){} } else ls.set('sq_ideas', d);
   }
   return d;
 }
 function saveIdeas(d){ d.at = Date.now(); ls.set('sq_ideas', d); pushSync(); }
-function _ideasTopic(d, id){ return d.topics.find(t=>t.id===id); }
-function ideasSetCat(c){ _ideasCat = c; renderIdeas(); }
 function ideasSearch(v){ _ideasQ = v; renderIdeas(true); }
-function ideasToggle(id){ _ideasOpen.has(id) ? _ideasOpen.delete(id) : _ideasOpen.add(id); renderIdeas(); }
-function ideasAdd(id){
-  const inp = document.getElementById('id-new-'+id), t = (inp.value||'').trim(); if(!t) return;
-  const d = getIdeas(), tp = _ideasTopic(d,id); if(!tp) return;
-  tp.ideas.push({id:uid(), t}); saveIdeas(d); renderIdeas(); setTimeout(()=>document.getElementById('id-new-'+id)?.focus(), 30);
+function ideasAdd(){
+  const inp = document.getElementById('id-new'), t = (inp.value||'').trim(); if(!t) return;
+  const d = getIdeas(); d.inbox.unshift({id:uid(), t, at:Date.now(), tag:''}); saveIdeas(d); renderIdeas(); setTimeout(()=>document.getElementById('id-new')?.focus(), 30);
 }
-function ideasEdit(id, iid, v){
-  const d = getIdeas(), tp = _ideasTopic(d,id); if(!tp) return; const it = tp.ideas.find(x=>x.id===iid); if(!it) return;
-  v = v.trim(); if(v===it.t) return; if(v) it.t = v; else tp.ideas = tp.ideas.filter(x=>x.id!==iid);
+function ideasEdit(iid, v){
+  const d = getIdeas(), it = d.inbox.find(x=>x.id===iid); if(!it) return;
+  v = v.trim(); if(v===it.t) return; if(v) it.t = v; else d.inbox = d.inbox.filter(x=>x.id!==iid);
   saveIdeas(d); renderIdeas();
 }
-function ideasDel(id, iid){ const d = getIdeas(), tp = _ideasTopic(d,id); if(!tp) return; tp.ideas = tp.ideas.filter(x=>x.id!==iid); saveIdeas(d); renderIdeas(); }
-function ideasMove(id, iid, dir){ const d = getIdeas(), tp = _ideasTopic(d,id); if(!tp) return; const a = tp.ideas, i = a.findIndex(x=>x.id===iid), j = i+dir; if(i<0||j<0||j>=a.length) return; [a[i],a[j]] = [a[j],a[i]]; saveIdeas(d); renderIdeas(); }
-function ideasAddTopic(){
-  const n = prompt(_ideasCat==='structure' ? 'Name of the structure:' : 'Name of the theme:'); if(!n||!n.trim()) return;
-  const d = getIdeas(), t = {id:uid(), cat:_ideasCat, name:n.trim().slice(0,60), ideas:[]}; d.topics.push(t); saveIdeas(d); _ideasOpen.add(t.id); renderIdeas();
-}
-function ideasRename(id){ const d = getIdeas(), tp = _ideasTopic(d,id); if(!tp) return; const n = prompt('Rename:', tp.name); if(!n||!n.trim()) return; tp.name = n.trim().slice(0,60); saveIdeas(d); renderIdeas(); }
-function ideasDelTopic(id){
-  const d = getIdeas(), tp = _ideasTopic(d,id); if(!tp) return;
-  if(tp.ideas.length && !confirm('Delete "'+tp.name+'" and its '+tp.ideas.length+' idea(s)?')) return;
-  d.topics = d.topics.filter(x=>x.id!==id); saveIdeas(d); renderIdeas();
-}
+function ideasDel(iid){ const d = getIdeas(); d.inbox = d.inbox.filter(x=>x.id!==iid); saveIdeas(d); renderIdeas(); }
 function renderIdeas(keepFocus){
   const el = document.getElementById('ideas-view'); if(!el) return;
   const d = getIdeas(), q = _ideasQ.trim().toLowerCase();
-  const inp = 'background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:7px;font-family:var(--mono);font-size:11px;border-radius:6px;box-sizing:border-box;';
-  const topics = d.topics.filter(t=>t.cat===_ideasCat && (!q || t.name.toLowerCase().includes(q) || t.ideas.some(i=>i.t.toLowerCase().includes(q))));
-  const total = d.topics.filter(t=>t.cat===_ideasCat).reduce((a,t)=>a+t.ideas.length,0);
-  const cards = topics.map(t=>{
-    const open = _ideasOpen.has(t.id) || (q && t.ideas.some(i=>i.t.toLowerCase().includes(q)));
-    let body = '';
-    if(open){
-      body = `<div style="padding:4px 12px 12px">` + t.ideas.map((i,ix)=>`<div style="display:flex;gap:6px;align-items:flex-start;margin-bottom:6px">
-          <span style="color:var(--gold2);font-size:11px;padding-top:7px">◆</span>
-          <textarea rows="${Math.max(1,Math.ceil(i.t.length/44))}" onblur="ideasEdit('${t.id}','${i.id}',this.value)" style="${inp}flex:1;width:100%;resize:vertical">${esc(i.t)}</textarea>
-          <button class="sm-btn" onclick="ideasMove('${t.id}','${i.id}',-1)"${ix===0?' disabled':''}>↑</button><button class="sm-btn" onclick="ideasMove('${t.id}','${i.id}',1)"${ix===t.ideas.length-1?' disabled':''}>↓</button>
-          <button class="sm-btn" onclick="ideasDel('${t.id}','${i.id}')" style="color:var(--verm)">✕</button></div>`).join('') +
-        `<div style="display:flex;gap:6px;margin-top:8px"><input id="id-new-${t.id}" placeholder="Add an idea (plan, typical move, tactic…)" onkeydown="if(event.key==='Enter')ideasAdd('${t.id}')" style="${inp}flex:1;min-width:0"><button class="sm-btn" onclick="ideasAdd('${t.id}')" style="border-color:var(--gold);color:var(--gold)">＋ add</button></div>
-        <div style="display:flex;gap:6px;margin-top:10px"><button class="sm-btn" onclick="ideasRename('${t.id}')">rename</button><button class="sm-btn" onclick="ideasDelTopic('${t.id}')" style="color:var(--verm)">delete topic</button></div></div>`;
-    }
-    return `<div style="background:var(--b1);border:1px solid var(--b2);border-radius:10px;margin-bottom:8px">
-      <div onclick="ideasToggle('${t.id}')" style="display:flex;align-items:center;gap:8px;padding:11px 12px;cursor:pointer;font-family:var(--mono);font-size:12px;color:var(--text)">
-        <span style="flex:1">${esc(t.name)}</span><span style="font-size:10px;color:${t.ideas.length?'var(--gold2)':'var(--muted2)'}">${t.ideas.length?t.ideas.length+' idea'+(t.ideas.length===1?'':'s'):'empty'}</span><span style="color:var(--muted2);font-size:10px">${open?'▾':'▸'}</span></div>${body}</div>`;
-  }).join('');
+  const inp = 'background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:8px;font-family:var(--mono);font-size:11px;border-radius:6px;box-sizing:border-box;';
+  const list = d.inbox.filter(i=>!q || i.t.toLowerCase().includes(q) || (i.tag||'').toLowerCase().includes(q));
+  const rows = list.map(i=>`<div style="background:var(--b1);border:1px solid var(--b2);border-radius:10px;padding:9px 10px;margin-bottom:7px">
+      <div style="display:flex;gap:6px;align-items:flex-start"><span style="color:var(--gold2);font-size:11px;padding-top:8px">◆</span>
+        <textarea rows="${Math.max(1,Math.ceil(i.t.length/46))}" onblur="ideasEdit('${i.id}',this.value)" style="${inp}flex:1;width:100%;resize:vertical">${esc(i.t)}</textarea>
+        <button class="sm-btn" onclick="ideasDel('${i.id}')" style="color:var(--verm)">✕</button></div>
+      <div style="font-family:var(--mono);font-size:9px;color:var(--muted2);margin:4px 0 0 18px">${i.at?new Date(i.at).toLocaleDateString():''}${i.tag?' · '+esc(i.tag):''}</div></div>`).join('');
   const focusId = keepFocus && document.activeElement && document.activeElement.id === 'id-search';
   el.innerHTML = `<div style="padding:4px 0 12px">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
-        <button class="sm-btn" onclick="ideasSetCat('structure')" style="${_ideasCat==='structure'?'border-color:var(--gold);color:var(--gold)':''}">Structures</button>
-        <button class="sm-btn" onclick="ideasSetCat('general')" style="${_ideasCat==='general'?'border-color:var(--gold);color:var(--gold)':''}">General</button>
-        <span style="flex:1"></span><span style="font-family:var(--mono);font-size:10px;color:var(--muted2)">${total} ideas</span></div>
-      <input id="id-search" value="${esc(_ideasQ).replace(/"/g,'&quot;')}" placeholder="Search ideas…" oninput="ideasSearch(this.value)" style="${inp}width:100%;margin-bottom:10px">
-      ${cards || '<div style="font-family:var(--mono);font-size:11px;color:var(--muted2);padding:10px 0">Nothing matches.</div>'}
-      <button class="sm-btn" onclick="ideasAddTopic()" style="width:100%;padding:9px;margin-top:4px">＋ add ${_ideasCat==='structure'?'structure':'theme'}</button></div>`;
+      <div style="display:flex;gap:6px;margin-bottom:12px"><textarea id="id-new" rows="2" placeholder="An interesting idea I came across…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();ideasAdd()}" style="${inp}flex:1;width:100%;resize:vertical"></textarea>
+        <button class="sm-btn" onclick="ideasAdd()" style="border-color:var(--gold);color:var(--gold)">＋ add</button></div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input id="id-search" value="${esc(_ideasQ).replace(/"/g,'&quot;')}" placeholder="Search ideas…" oninput="ideasSearch(this.value)" style="${inp}flex:1;min-width:0"><span style="font-family:var(--mono);font-size:10px;color:var(--muted2)">${d.inbox.length} ideas</span></div>
+      ${rows || '<div style="font-family:var(--mono);font-size:11px;color:var(--muted2);padding:10px 0">'+(q?'Nothing matches.':'No ideas yet — write the first one above.')+'</div>'}</div>`;
   if(focusId){ const s = document.getElementById('id-search'); if(s){ s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
 }
 
