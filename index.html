@@ -1407,6 +1407,7 @@ body.light .page-watermark { opacity: .2; }
       <button class="view-nav-btn"    id="vnav-methods"  onclick="switchView('methods')">解 Problems</button>
       <button class="view-nav-btn"    id="vnav-think"    onclick="switchView('think')">思 Method</button>
       <button class="view-nav-btn"    id="vnav-ideas"    onclick="switchView('ideas')">考 Ideas</button>
+      <button class="view-nav-btn"    id="vnav-openprob" onclick="switchView('openprob')">序 Opening problems</button>
     </div>
 
     <div id="training-view">
@@ -1671,6 +1672,8 @@ body.light .page-watermark { opacity: .2; }
     <div id="think-view" style="display:none"></div>
 
     <div id="ideas-view" style="display:none"></div>
+
+    <div id="openprob-view" style="display:none"></div>
 
     <div id="methods-view" style="display:none">
       <div class="ml-filters" id="pt-filters"></div>
@@ -2442,6 +2445,7 @@ async function bootFromCloud(){
       if(d.think){ const _lt = ls.get('sq_think','null'); if(!_lt || (d.think.at||0) >= (_lt.at||0)) ls.set('sq_think', d.think); }
       if(d.plan){ const _lp = ls.get('sq_plan','null'); if(!_lp || (d.plan.at||0) >= (_lp.at||0)) ls.set('sq_plan', d.plan); }
       if(d.ideas){ const _li = ls.get('sq_ideas','null'); if(!_li || (d.ideas.at||0) >= (_li.at||0)) ls.set('sq_ideas', d.ideas); }
+      if(d.openingProblems){ ls.set('sq_op', _mergeOP(d.openingProblems, ls.get('sq_op','null'))); }
       if(d.problems){
         const localP = ls.get('sq_problems','[]');
         const cloudPIds = new Set(d.problems.map(p=>p.id));
@@ -2675,6 +2679,7 @@ async function refreshFromCloud(){
       if(d.think){ const _lt = ls.get('sq_think','null'); if(!_lt || (d.think.at||0) >= (_lt.at||0)) ls.set('sq_think', d.think); }
       if(d.plan){ const _lp = ls.get('sq_plan','null'); if(!_lp || (d.plan.at||0) >= (_lp.at||0)) ls.set('sq_plan', d.plan); }
       if(d.ideas){ const _li = ls.get('sq_ideas','null'); if(!_li || (d.ideas.at||0) >= (_li.at||0)) ls.set('sq_ideas', d.ideas); }
+      if(d.openingProblems){ ls.set('sq_op', _mergeOP(d.openingProblems, ls.get('sq_op','null'))); }
       if(d.problems){
         const localP = ls.get('sq_problems','[]');
         const cloudPIds = new Set(d.problems.map(p=>p.id));
@@ -4281,6 +4286,57 @@ function renderIdeas(keepFocus){
       <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input id="id-search" value="${esc(_ideasQ).replace(/"/g,'&quot;')}" placeholder="Search ideas…" oninput="ideasSearch(this.value)" style="${inp}flex:1;min-width:0"><span style="font-family:var(--mono);font-size:10px;color:var(--muted2)">${d.inbox.length} ideas</span></div>
       ${rows || '<div style="font-family:var(--mono);font-size:11px;color:var(--muted2);padding:10px 0">'+(q?'Nothing matches.':'No ideas yet — write the first one above.')+'</div>'}</div>`;
   if(focusId){ const s = document.getElementById('id-search'); if(s){ s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
+}
+
+/* ── OPENING PROBLEMS: positions / lines from my repertoire that I don't handle well ──
+   sq_op = { items:[{id,title,opening,line,problem,solution,status:'open'|'solved',at,deleted}] } — synced (data.openingProblems),
+   merged per item (newest `at` wins; deletions are kept as tombstones so they don't come back). */
+let _opFilter = 'open', _opOpen = new Set(), _opQ = '';
+function getOP(){ const d = ls.get('sq_op','null'); return (d && Array.isArray(d.items)) ? d : { items:[] }; }
+function saveOP(d){ ls.set('sq_op', d); pushSync(); }
+function _mergeOP(cloud, local){
+  const m = {}; [...((cloud&&cloud.items)||[]), ...((local&&local.items)||[])].forEach(i=>{ if(!m[i.id] || (i.at||0) > (m[i.id].at||0)) m[i.id] = i; });
+  return { items:Object.values(m) };
+}
+function opSetFilter(f){ _opFilter = f; renderOP(); }
+function opSearch(v){ _opQ = v; renderOP(true); }
+function opToggle(id){ _opOpen.has(id) ? _opOpen.delete(id) : _opOpen.add(id); renderOP(); }
+function opNew(){
+  const title = prompt('Opening problem — short name (e.g. "Najdorf 6.Bg5: what after ...Qb6?")'); if(!title || !title.trim()) return;
+  const d = getOP(), it = {id:uid(), title:title.trim().slice(0,120), opening:'', line:'', problem:'', solution:'', status:'open', at:Date.now()};
+  d.items.unshift(it); saveOP(d); _opFilter = 'open'; _opOpen.add(it.id); renderOP();
+}
+function opField(id, f, v){ const d = getOP(), it = d.items.find(x=>x.id===id); if(!it || it[f]===v) return; it[f] = v; it.at = Date.now(); saveOP(d); renderOP(); }
+function opStatus(id){ const d = getOP(), it = d.items.find(x=>x.id===id); if(!it) return; it.status = it.status==='solved'?'open':'solved'; it.at = Date.now(); saveOP(d); renderOP(); }
+function opDel(id){ const d = getOP(), it = d.items.find(x=>x.id===id); if(!it) return; if(!confirm('Delete "'+it.title+'"?')) return; it.deleted = true; it.at = Date.now(); saveOP(d); renderOP(); }
+function renderOP(keepFocus){
+  const el = document.getElementById('openprob-view'); if(!el) return;
+  const d = getOP(), q = _opQ.trim().toLowerCase(), live = d.items.filter(i=>!i.deleted);
+  const inp = 'background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:7px;font-family:var(--mono);font-size:11px;border-radius:6px;box-sizing:border-box;width:100%;';
+  const lbl = 'font-family:var(--mono);font-size:9px;letter-spacing:1px;color:var(--muted2);text-transform:uppercase;margin:9px 0 3px';
+  const nOpen = live.filter(i=>i.status!=='solved').length, nSolved = live.length - nOpen;
+  const list = live.filter(i=>(_opFilter==='all'||(_opFilter==='solved')===(i.status==='solved')) && (!q || [i.title,i.opening,i.line,i.problem,i.solution].some(x=>(x||'').toLowerCase().includes(q))))
+    .sort((a,b)=>(b.at||0)-(a.at||0));
+  const ta = (id,f,v,ph,rows) => `<textarea rows="${rows}" placeholder="${ph}" onblur="opField('${id}','${f}',this.value.trim())" style="${inp}resize:vertical">${esc(v||'')}</textarea>`;
+  const cards = list.map(i=>{
+    const open = _opOpen.has(i.id) || !!q;
+    return `<div style="background:var(--b1);border:1px solid ${i.status==='solved'?'var(--green2)':'var(--b2)'};border-radius:10px;margin-bottom:8px">
+      <div onclick="opToggle('${i.id}')" style="display:flex;gap:8px;align-items:center;padding:11px 12px;cursor:pointer;font-family:var(--mono);font-size:12px;color:var(--text)">
+        <span style="flex:1;min-width:0">${i.status==='solved'?'✓ ':''}${esc(i.title)}${i.opening?`<span style="color:var(--muted2);font-size:10px"> · ${esc(i.opening)}</span>`:''}</span><span style="color:var(--muted2);font-size:10px">${open?'▾':'▸'}</span></div>
+      ${open?`<div style="padding:0 12px 12px"><div style="${lbl}">Title</div><input value="${esc(i.title).replace(/"/g,'&quot;')}" onblur="opField('${i.id}','title',this.value.trim()||'${'untitled'}')" style="${inp}">
+        <div style="${lbl}">Opening / repertoire chapter</div><input value="${esc(i.opening||'').replace(/"/g,'&quot;')}" placeholder="e.g. Najdorf, English Attack" onblur="opField('${i.id}','opening',this.value.trim())" style="${inp}">
+        <div style="${lbl}">Line / position (moves or FEN)</div>${ta(i.id,'line',i.line,'1.e4 c5 2.Nf3 d6 … or paste a FEN',2)}
+        <div style="${lbl}">What exactly is the problem?</div>${ta(i.id,'problem',i.problem,'What do I not understand / what goes wrong here?',3)}
+        <div style="${lbl}">Answer / what I should play or understand</div>${ta(i.id,'solution',i.solution,'Fill in when you find it (Jacob, analysis, a game…)',3)}
+        <div style="display:flex;gap:6px;margin-top:12px"><button class="sm-btn" onclick="opStatus('${i.id}')" style="border-color:var(--gold);color:var(--gold)">${i.status==='solved'?'↺ reopen':'✓ mark solved'}</button><button class="sm-btn" onclick="opDel('${i.id}')" style="color:var(--verm)">delete</button></div></div>`:''}</div>`;
+  }).join('');
+  const focusId = keepFocus && document.activeElement && document.activeElement.id === 'op-search';
+  const fb = (k,l) => `<button class="sm-btn" onclick="opSetFilter('${k}')" style="${_opFilter===k?'border-color:var(--gold);color:var(--gold)':''}">${l}</button>`;
+  el.innerHTML = `<div style="padding:4px 0 12px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">${fb('open','Open ('+nOpen+')')}${fb('solved','Solved ('+nSolved+')')}${fb('all','All')}<span style="flex:1"></span><button class="sm-btn" onclick="opNew()" style="border-color:var(--gold);color:var(--gold)">＋ new problem</button></div>
+    <input id="op-search" value="${esc(_opQ).replace(/"/g,'&quot;')}" placeholder="Search…" oninput="opSearch(this.value)" style="${inp}margin-bottom:10px">
+    ${cards || '<div style="font-family:var(--mono);font-size:11px;color:var(--muted2);padding:10px 0">'+(q?'Nothing matches.':_opFilter==='open'?'No open opening problems. Add one when a line leaves you unsure.':'Nothing here yet.')+'</div>'}</div>`;
+  if(focusId){ const s = document.getElementById('op-search'); if(s){ s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
 }
 
 /* ── CHECK-IN FEATURE ───────────────────────────────── */
@@ -7891,7 +7947,7 @@ function renderReview(){
 let _insightTab = 'archive';
 
 function switchView(view){
-  ['training','habits','tasks','insights','review','methods','think','ideas'].forEach(v => {
+  ['training','habits','tasks','insights','review','methods','think','ideas','openprob'].forEach(v => {
     const vEl = document.getElementById(`${v}-view`); if(vEl) vEl.style.display = v === view ? '' : 'none';
     const nEl = document.getElementById(`vnav-${v}`); if(nEl) nEl.classList.toggle('on', v === view);
   });
@@ -7902,6 +7958,7 @@ function switchView(view){
   if(view === 'methods') renderMethods();
   if(view === 'think') renderThink();
   if(view === 'ideas') renderIdeas();
+  if(view === 'openprob') renderOP();
 }
 
 function renderInsights(){ switchInsight(_insightTab); }
@@ -8896,6 +8953,7 @@ async function pushCloud(){
     think: ls.get('sq_think','null'),
     plan: ls.get('sq_plan','null'),
     ideas: ls.get('sq_ideas','null'),
+    openingProblems: ls.get('sq_op','null'),
     ...(timerToWrite !== undefined ? { activeTimer: timerToWrite } : {}),
   };
   try {
