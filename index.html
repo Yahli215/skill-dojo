@@ -2446,6 +2446,7 @@ async function bootFromCloud(){
       if(d.plan){ const _lp = ls.get('sq_plan','null'); if(!_lp || (d.plan.at||0) >= (_lp.at||0)) ls.set('sq_plan', d.plan); }
       if(d.ideas){ const _li = ls.get('sq_ideas','null'); if(!_li || (d.ideas.at||0) >= (_li.at||0)) ls.set('sq_ideas', d.ideas); }
       if(d.openingProblems){ ls.set('sq_op', _mergeOP(d.openingProblems, ls.get('sq_op','null'))); }
+      if(d.seasonOpenings){ ls.set('sq_ops', _mergeOP(d.seasonOpenings, ls.get('sq_ops','null'))); }
       if(d.problems){
         const localP = ls.get('sq_problems','[]');
         const cloudPIds = new Set(d.problems.map(p=>p.id));
@@ -2680,6 +2681,7 @@ async function refreshFromCloud(){
       if(d.plan){ const _lp = ls.get('sq_plan','null'); if(!_lp || (d.plan.at||0) >= (_lp.at||0)) ls.set('sq_plan', d.plan); }
       if(d.ideas){ const _li = ls.get('sq_ideas','null'); if(!_li || (d.ideas.at||0) >= (_li.at||0)) ls.set('sq_ideas', d.ideas); }
       if(d.openingProblems){ ls.set('sq_op', _mergeOP(d.openingProblems, ls.get('sq_op','null'))); }
+      if(d.seasonOpenings){ ls.set('sq_ops', _mergeOP(d.seasonOpenings, ls.get('sq_ops','null'))); }
       if(d.problems){
         const localP = ls.get('sq_problems','[]');
         const cloudPIds = new Set(d.problems.map(p=>p.id));
@@ -4332,11 +4334,60 @@ function renderOP(keepFocus){
   }).join('');
   const focusId = keepFocus && document.activeElement && document.activeElement.id === 'op-search';
   const fb = (k,l) => `<button class="sm-btn" onclick="opSetFilter('${k}')" style="${_opFilter===k?'border-color:var(--gold);color:var(--gold)':''}">${l}</button>`;
-  el.innerHTML = `<div style="padding:4px 0 12px">
+  el.innerHTML = `<div style="padding:4px 0 12px">${opsHtml()}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">${fb('open','Open ('+nOpen+')')}${fb('solved','Solved ('+nSolved+')')}${fb('all','All')}<span style="flex:1"></span><button class="sm-btn" onclick="opNew()" style="border-color:var(--gold);color:var(--gold)">＋ new problem</button></div>
     <input id="op-search" value="${esc(_opQ).replace(/"/g,'&quot;')}" placeholder="Search…" oninput="opSearch(this.value)" style="${inp}margin-bottom:10px">
     ${cards || '<div style="font-family:var(--mono);font-size:11px;color:var(--muted2);padding:10px 0">'+(q?'Nothing matches.':_opFilter==='open'?'No open opening problems. Add one when a line leaves you unsure.':'Nothing here yet.')+'</div>'}</div>`;
   if(focusId){ const s = document.getElementById('op-search'); if(s){ s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
+}
+
+/* ── SEASON OPENINGS (inside the Opening problems tab) ─────────────────────────
+   sq_ops = { items:[{id, season, name, l1, l2, at, deleted}] } — one list per season (season = season start date, same key as the Season plan).
+   An opening is gray until BOTH lines are filled in, then it turns green. Synced (data.seasonOpenings), merged per item like the problem list. */
+function getOPS(){ const d = ls.get('sq_ops','null'); return (d && Array.isArray(d.items)) ? d : { items:[] }; }
+function saveOPS(d){ ls.set('sq_ops', d); pushSync(); }
+function _opsReady(i){ return !!((i.l1||'').trim() && (i.l2||'').trim()); }
+function _opsMine(d){ const k = _planSeasonKey(); return d.items.filter(i=>!i.deleted && i.season===k); }
+function opsAdd(){
+  const n = prompt('Opening for this season (e.g. "Scheveningen as Black", "English as White")'); if(!n || !n.trim()) return;
+  const d = getOPS(); d.items.push({id:uid(), season:_planSeasonKey(), name:n.trim().slice(0,80), l1:'', l2:'', at:Date.now()}); saveOPS(d); renderOP();
+}
+function opsField(id, f, v){
+  const d = getOPS(), it = d.items.find(x=>x.id===id); if(!it || it[f]===v) return;
+  it[f] = v; it.at = Date.now(); saveOPS(d);
+  const card = document.getElementById('ops-'+id); if(card){ const r = _opsReady(it); card.dataset.ready = r?'1':'0'; _opsStyle(card, r); }
+  const c = document.getElementById('ops-count'); if(c){ const mine = _opsMine(d); c.textContent = mine.filter(_opsReady).length+' / '+mine.length+' ready'; }
+}
+function _opsStyle(card, ready){
+  card.style.borderColor = ready ? 'var(--green2)' : 'var(--b2)';
+  card.style.borderStyle = ready ? 'solid' : 'dashed';
+  card.style.background = ready ? 'rgba(80,160,90,.16)' : 'var(--b1)';
+  card.style.opacity = ready ? '1' : '.72';
+  const m = card.querySelector('[data-mark]'); if(m) m.textContent = ready ? '✓' : '○';
+  if(m) m.style.color = ready ? 'var(--green2)' : 'var(--muted2)';
+}
+function opsDel(id){ const d = getOPS(), it = d.items.find(x=>x.id===id); if(!it) return; if(!confirm('Remove "'+it.name+'" from this season?')) return; it.deleted = true; it.at = Date.now(); saveOPS(d); renderOP(); }
+function opsCarry(){
+  const d = getOPS(), k = _planSeasonKey(), prev = d.items.filter(i=>!i.deleted && i.season!==k); if(!prev.length) return;
+  const lastSeason = prev.map(i=>i.season).sort().pop();
+  prev.filter(i=>i.season===lastSeason).forEach(i=>d.items.push({id:uid(), season:k, name:i.name, l1:'', l2:'', at:Date.now()}));
+  saveOPS(d); renderOP();
+}
+function opsHtml(){
+  const d = getOPS(), mine = _opsMine(d), ready = mine.filter(_opsReady).length;
+  const hasPrev = d.items.some(i=>!i.deleted && i.season!==_planSeasonKey());
+  const inp = 'background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:7px;font-family:var(--mono);font-size:11px;border-radius:6px;box-sizing:border-box;width:100%;';
+  const cards = mine.map(i=>{ const r = _opsReady(i);
+    return `<div id="ops-${i.id}" data-ready="${r?1:0}" style="border:1px ${r?'solid':'dashed'} ${r?'var(--green2)':'var(--b2)'};border-radius:10px;padding:10px 12px;margin-bottom:8px;background:${r?'rgba(80,160,90,.16)':'var(--b1)'};opacity:${r?1:.72}">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px"><span data-mark style="font-size:13px;color:${r?'var(--green2)':'var(--muted2)'}">${r?'✓':'○'}</span>
+        <span style="flex:1;font-family:var(--mono);font-size:12px;color:var(--text)">${esc(i.name)}</span><button class="sm-btn" onclick="opsDel('${i.id}')" style="color:var(--verm)">✕</button></div>
+      <textarea rows="2" placeholder="Line 1 I will play" onblur="opsField('${i.id}','l1',this.value.trim())" style="${inp}resize:vertical;margin-bottom:6px">${esc(i.l1||'')}</textarea>
+      <textarea rows="2" placeholder="Line 2 I will play" onblur="opsField('${i.id}','l2',this.value.trim())" style="${inp}resize:vertical">${esc(i.l2||'')}</textarea></div>`; }).join('');
+  return `<div style="margin-bottom:18px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+      <span style="font-family:var(--mono);font-size:10px;letter-spacing:1px;color:var(--muted2);text-transform:uppercase">This season's openings</span><span id="ops-count" style="font-family:var(--mono);font-size:10px;color:${mine.length&&ready===mine.length?'var(--green2)':'var(--gold2)'}">${ready} / ${mine.length} ready</span>
+      <span style="flex:1"></span>${(!mine.length&&hasPrev)?'<button class="sm-btn" onclick="opsCarry()">↺ copy last season\'s list</button>':''}<button class="sm-btn" onclick="opsAdd()" style="border-color:var(--gold);color:var(--gold)">＋ opening</button></div>
+    ${cards || '<div style="font-family:var(--mono);font-size:11px;color:var(--muted2);padding:6px 0">Add the openings you will play this season. Each stays gray until you write the 2 lines you want to play, then it turns green.</div>'}
+    <div style="border-top:1px dotted var(--b2);margin-top:12px;padding-top:10px;font-family:var(--mono);font-size:10px;letter-spacing:1px;color:var(--muted2);text-transform:uppercase">Opening problems</div></div>`;
 }
 
 /* ── CHECK-IN FEATURE ───────────────────────────────── */
@@ -8954,6 +9005,7 @@ async function pushCloud(){
     plan: ls.get('sq_plan','null'),
     ideas: ls.get('sq_ideas','null'),
     openingProblems: ls.get('sq_op','null'),
+    seasonOpenings: ls.get('sq_ops','null'),
     ...(timerToWrite !== undefined ? { activeTimer: timerToWrite } : {}),
   };
   try {
