@@ -4337,10 +4337,14 @@ function renderOP(){
 function getOPS(){ const d = ls.get('sq_ops','null'); return (d && Array.isArray(d.items)) ? d : { items:[] }; }
 function saveOPS(d){ ls.set('sq_ops', d); pushSync(); }
 function _opsReady(i){ return !!((i.l1||'').trim() && (i.l2||'').trim()); }
-function _opsMine(d){ const k = _planSeasonKey(); return d.items.filter(i=>!i.deleted && i.season===k); }
-function opsAdd(){
-  const n = prompt('Opening for this season (e.g. "Scheveningen as Black", "English as White")'); if(!n || !n.trim()) return;
-  const d = getOPS(); d.items.push({id:uid(), season:_planSeasonKey(), name:n.trim().slice(0,80), l1:'', l2:'', at:Date.now()}); saveOPS(d); renderOP();
+let _opsSide = 'w';
+const OPS_VS = [['e4','vs 1.e4'],['d4','vs 1.d4'],['other','vs 1.c4 / 1.Nf3 / other']];
+function _opsMine(d){ const k = _planSeasonKey(); return d.items.filter(i=>!i.deleted && i.season===k && (i.side||'w')===_opsSide); }
+function opsSetSide(sd){ _opsSide = sd; renderOP(); }
+function opsAdd(vs){
+  const lab = vs ? OPS_VS.filter(x=>x[0]===vs)[0][1] : '';
+  const n = prompt(_opsSide==='w' ? 'White opening for this season (e.g. "English", "Italian")' : 'Black opening '+lab+' (e.g. "Scheveningen", "Slav")'); if(!n || !n.trim()) return;
+  const d = getOPS(); d.items.push({id:uid(), season:_planSeasonKey(), side:_opsSide, vs:(_opsSide==='b'?(vs||'other'):''), name:n.trim().slice(0,80), l1:'', l2:'', at:Date.now()}); saveOPS(d); renderOP();
 }
 function opsField(id, f, v){
   const d = getOPS(), it = d.items.find(x=>x.id===id); if(!it || it[f]===v) return;
@@ -4360,23 +4364,28 @@ function opsDel(id){ const d = getOPS(), it = d.items.find(x=>x.id===id); if(!it
 function opsCarry(){
   const d = getOPS(), k = _planSeasonKey(), prev = d.items.filter(i=>!i.deleted && i.season!==k); if(!prev.length) return;
   const lastSeason = prev.map(i=>i.season).sort().pop();
-  prev.filter(i=>i.season===lastSeason).forEach(i=>d.items.push({id:uid(), season:k, name:i.name, l1:'', l2:'', at:Date.now()}));
+  prev.filter(i=>i.season===lastSeason).forEach(i=>d.items.push({id:uid(), season:k, side:i.side||'w', vs:i.vs||'', name:i.name, l1:'', l2:'', at:Date.now()}));
   saveOPS(d); renderOP();
 }
 function opsHtml(){
   const d = getOPS(), mine = _opsMine(d), ready = mine.filter(_opsReady).length;
-  const hasPrev = d.items.some(i=>!i.deleted && i.season!==_planSeasonKey());
+  const hasPrev = d.items.some(i=>!i.deleted && i.season!==_planSeasonKey()) && !d.items.some(i=>!i.deleted && i.season===_planSeasonKey());
   const inp = 'background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:7px;font-family:var(--mono);font-size:11px;border-radius:6px;box-sizing:border-box;width:100%;';
-  const cards = mine.map(i=>{ const r = _opsReady(i);
+  const card = i => { const r = _opsReady(i);
     return `<div id="ops-${i.id}" data-ready="${r?1:0}" style="border:1px ${r?'solid':'dashed'} ${r?'var(--green2)':'var(--b2)'};border-radius:10px;padding:10px 12px;margin-bottom:8px;background:${r?'rgba(80,160,90,.16)':'var(--b1)'};opacity:${r?1:.72}">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px"><span data-mark style="font-size:13px;color:${r?'var(--green2)':'var(--muted2)'}">${r?'✓':'○'}</span>
         <span style="flex:1;font-family:var(--mono);font-size:12px;color:var(--text)">${esc(i.name)}</span><button class="sm-btn" onclick="opsDel('${i.id}')" style="color:var(--verm)">✕</button></div>
       <textarea rows="2" placeholder="Line 1 I will play" onblur="opsField('${i.id}','l1',this.value.trim())" style="${inp}resize:vertical;margin-bottom:6px">${esc(i.l1||'')}</textarea>
-      <textarea rows="2" placeholder="Line 2 I will play" onblur="opsField('${i.id}','l2',this.value.trim())" style="${inp}resize:vertical">${esc(i.l2||'')}</textarea></div>`; }).join('');
+      <textarea rows="2" placeholder="Line 2 I will play" onblur="opsField('${i.id}','l2',this.value.trim())" style="${inp}resize:vertical">${esc(i.l2||'')}</textarea></div>`; };
+  let body;
+  if(_opsSide==='w') body = mine.map(card).join('');
+  else body = OPS_VS.map(([key,label])=>{ const g = mine.filter(i=>(i.vs||'other')===key);
+    return `<div style="margin-bottom:12px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="font-family:var(--mono);font-size:11px;color:var(--gold2)">${label}</span><span style="font-family:var(--mono);font-size:9px;color:var(--muted2)">${g.filter(_opsReady).length} / ${g.length}</span><span style="flex:1"></span><button class="sm-btn" onclick="opsAdd('${key}')" style="border-color:var(--gold);color:var(--gold)">＋ opening</button></div>${g.map(card).join('')||'<div style="font-family:var(--mono);font-size:10px;color:var(--muted2);padding:2px 0 4px">none yet</div>'}</div>`; }).join('');
+  const sb = (sd,l) => `<button class="sm-btn" onclick="opsSetSide('${sd}')" style="${_opsSide===sd?'border-color:var(--gold);color:var(--gold)':''}">${l}</button>`;
   return `<div style="margin-bottom:18px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
       <span style="font-family:var(--mono);font-size:10px;letter-spacing:1px;color:var(--muted2);text-transform:uppercase">This season's openings</span><span id="ops-count" style="font-family:var(--mono);font-size:10px;color:${mine.length&&ready===mine.length?'var(--green2)':'var(--gold2)'}">${ready} / ${mine.length} ready</span>
-      <span style="flex:1"></span>${(!mine.length&&hasPrev)?'<button class="sm-btn" onclick="opsCarry()">↺ copy last season\'s list</button>':''}<button class="sm-btn" onclick="opsAdd()" style="border-color:var(--gold);color:var(--gold)">＋ opening</button></div>
-    ${cards || '<div style="font-family:var(--mono);font-size:11px;color:var(--muted2);padding:6px 0">Add the openings you will play this season. Each stays gray until you write the 2 lines you want to play, then it turns green.</div>'}
+      <span style="flex:1"></span>${hasPrev?'<button class="sm-btn" onclick="opsCarry()">↺ copy last season\'s list</button>':''}${sb('w','White')}${sb('b','Black')}${_opsSide==='w'?'<button class="sm-btn" onclick="opsAdd()" style="border-color:var(--gold);color:var(--gold)">＋ opening</button>':''}</div>
+    ${body || '<div style="font-family:var(--mono);font-size:11px;color:var(--muted2);padding:6px 0">Add the openings you will play with White this season. Each stays gray until you write the 2 lines you want to play, then it turns green.</div>'}
     <div style="border-top:1px dotted var(--b2);margin-top:12px;padding-top:10px;font-family:var(--mono);font-size:10px;letter-spacing:1px;color:var(--muted2);text-transform:uppercase">Opening problems</div></div>`;
 }
 
