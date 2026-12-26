@@ -4336,7 +4336,8 @@ function renderOP(){
    An opening is gray until BOTH lines are filled in, then it turns green. Synced (data.seasonOpenings), merged per item like the problem list. */
 function getOPS(){ const d = ls.get('sq_ops','null'); return (d && Array.isArray(d.items)) ? d : { items:[] }; }
 function saveOPS(d){ ls.set('sq_ops', d); pushSync(); }
-function _opsReady(i){ return !!((i.l1||'').trim() && (i.l2||'').trim()); }
+function _opsReady(i){ return (i.side||'w')==='b' ? !!i.ok : !!((i.l1||'').trim() && (i.l2||'').trim()); }
+function opsToggle(id){ const d = getOPS(), it = d.items.find(x=>x.id===id); if(!it) return; it.ok = !it.ok; it.at = Date.now(); saveOPS(d); renderOP(); }
 let _opsSide = 'w';
 const OPS_VS = [['e4','vs 1.e4'],['d4','vs 1.d4'],['other','vs 1.c4 / 1.Nf3 / other']];
 function _opsMine(d){ const k = _planSeasonKey(); return d.items.filter(i=>!i.deleted && i.season===k && (i.side||'w')===_opsSide); }
@@ -4372,6 +4373,9 @@ function opsHtml(){
   const hasPrev = d.items.some(i=>!i.deleted && i.season!==_planSeasonKey()) && !d.items.some(i=>!i.deleted && i.season===_planSeasonKey());
   const inp = 'background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:7px;font-family:var(--mono);font-size:11px;border-radius:6px;box-sizing:border-box;width:100%;';
   const card = i => { const r = _opsReady(i);
+    if((i.side||'w')==='b') return `<div id="ops-${i.id}" data-ready="${r?1:0}" style="display:flex;align-items:center;gap:8px;border:1px ${r?'solid':'dashed'} ${r?'var(--green2)':'var(--b2)'};border-radius:10px;padding:8px 12px;margin-bottom:6px;background:${r?'rgba(80,160,90,.16)':'var(--b1)'};opacity:${r?1:.72}">
+      <button class="sm-btn" onclick="opsToggle('${i.id}')" title="${r?'Mark as not ready':'Mark as ready'}" style="${r?'border-color:var(--green2);color:var(--green2)':''}">${r?'✓':'○'}</button>
+      <span style="flex:1;font-family:var(--mono);font-size:12px;color:var(--text)">${esc(i.name)}</span><button class="sm-btn" onclick="opsDel('${i.id}')" style="color:var(--verm)">✕</button></div>`;
     return `<div id="ops-${i.id}" data-ready="${r?1:0}" style="border:1px ${r?'solid':'dashed'} ${r?'var(--green2)':'var(--b2)'};border-radius:10px;padding:10px 12px;margin-bottom:8px;background:${r?'rgba(80,160,90,.16)':'var(--b1)'};opacity:${r?1:.72}">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px"><span data-mark style="font-size:13px;color:${r?'var(--green2)':'var(--muted2)'}">${r?'✓':'○'}</span>
         <span style="flex:1;font-family:var(--mono);font-size:12px;color:var(--text)">${esc(i.name)}</span><button class="sm-btn" onclick="opsDel('${i.id}')" style="color:var(--verm)">✕</button></div>
