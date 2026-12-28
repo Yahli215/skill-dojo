@@ -10579,6 +10579,9 @@ function habitDefs(){
   });
   return out;
 }
+window.__setAfter=function(i,v){
+  try{ var hm=getHabitMgr(), h=(hm.active||[])[i]; if(!h) return; h.after=String(v||'').trim().slice(0,80); saveHabitMgr(hm); }catch(e){}
+};
 window.__editAfter=function(i){
   try{
     var hm=getHabitMgr(), h=(hm.active||[])[i]; if(!h) return;
@@ -10608,7 +10611,7 @@ function refreshQuests(silent){
     var pct=done?100:Math.max(0,Math.min(100,p[0]/(p[1]||1)*100));
     var show=done?'done':(d.show?d.show(p):(Math.floor(p[0])+' / '+p[1]));
     rows+='<div class="qs-row'+(done?' done':'')+'" data-q="'+id+'"'+(d.habitIdx!=null?' onclick="window.__toggleHabitQuest('+d.habitIdx+')" style="cursor:pointer"':'')+'><div class="qs-seal">済</div>'+
-      '<div class="qs-text">'+d.text+(d.habitIdx!=null?'<div onclick="event.stopPropagation();window.__editAfter('+d.habitIdx+')" style="font-family:var(--mono);font-size:9px;margin-top:3px;cursor:pointer;color:'+(d.after?'var(--gold2)':'var(--muted2)')+'">⚓ '+(d.after?'after: '+(typeof esc==='function'?esc(d.after):d.after):'＋ after what do I do it?')+'</div>':'')+'<div class="qs-mini"><i style="width:'+pct.toFixed(0)+'%;background:'+SC[d.stat]+'"></i></div></div>'+
+      '<div class="qs-text">'+d.text+(d.habitIdx!=null?'<div onclick="event.stopPropagation()" style="display:flex;align-items:center;gap:6px;margin-top:4px"><span style="font-size:11px">⚓</span><input value="'+String(d.after||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'" placeholder="after… (e.g. breakfast) — type here" maxlength="80" onclick="event.stopPropagation()" onchange="window.__setAfter('+d.habitIdx+',this.value)" onkeydown="if(event.key===\'Enter\')this.blur()" style="flex:1;min-width:0;background:transparent;border:none;border-bottom:1px dashed var(--b2);color:var(--gold2);font-family:var(--mono);font-size:10px;padding:2px 0;outline:none"></div>':'')+'<div class="qs-mini"><i style="width:'+pct.toFixed(0)+'%;background:'+SC[d.stat]+'"></i></div></div>'+
       '<div class="qs-prog">'+show+'</div>'+
       '<div class="qs-rew" style="color:'+SC[d.stat]+';border-color:'+SC[d.stat]+'"><b>'+SK[d.stat]+'</b>+'+SN[d.stat]+'</div></div>';
   });
