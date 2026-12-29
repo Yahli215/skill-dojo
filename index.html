@@ -4248,7 +4248,8 @@ setInterval(()=>{ try{ renderRhythm(); }catch(e){} }, 60000);
 /* ── IDEAS: one inbox for every interesting chess idea I come across ───────────
    sq_ideas = { inbox:[{id,t,at,tag}], topics:[old structure/theme groups, kept but no longer shown], at } — synced (data.ideas), newest `at` wins.
    Old topic ideas were moved into the inbox once (tag = the topic name). */
-let _ideasQ = '';
+let _ideasQ = '', _ideasType = 'principal', _ideasFilter = 'all';
+const IDEA_KINDS = { principal:{l:'Principal', c:'var(--gold2)'}, evaluation:{l:'Evaluation', c:'var(--indigo)'} };
 function getIdeas(){
   let d = ls.get('sq_ideas','null');
   if(!d || typeof d !== 'object'){ d = { inbox:[], topics:[], at:0 }; ls.set('sq_ideas', d); }
@@ -4257,14 +4258,22 @@ function getIdeas(){
     (d.topics||[]).forEach(t=>(t.ideas||[]).forEach(i=>d.inbox.push({id:i.id||uid(), t:i.t, at:d.at||0, tag:t.name})));
     if(d.inbox.length){ d.at = Date.now(); ls.set('sq_ideas', d); try{ pushSync(); }catch(e){} } else ls.set('sq_ideas', d);
   }
+  if(!d.typedV1){   /* one-time: ideas you started with "Principal:" / "Evaluation idea:" get that type, and the prefix is dropped */
+    let ch = false;
+    d.inbox.forEach(i=>{ if(i.kind) return; const m = /^\s*(p[a-z]*ncipal(?:e?l)?|evaluation)(?:\s+idea)?\s*[:\-–]\s*/i.exec(i.t||''); if(m){ i.kind = /^e/i.test(m[1]) ? 'evaluation' : 'principal'; i.t = i.t.slice(m[0].length).trim() || i.t; ch = true; } });
+    d.typedV1 = true; if(ch) d.at = Date.now(); ls.set('sq_ideas', d); if(ch){ try{ pushSync(); }catch(e){} }
+  }
   return d;
 }
 function saveIdeas(d){ d.at = Date.now(); ls.set('sq_ideas', d); pushSync(); }
 function ideasSearch(v){ _ideasQ = v; renderIdeas(true); }
 function ideasAdd(){
   const inp = document.getElementById('id-new'), t = (inp.value||'').trim(); if(!t) return;
-  const d = getIdeas(); d.inbox.unshift({id:uid(), t, at:Date.now(), tag:''}); saveIdeas(d); renderIdeas(); setTimeout(()=>document.getElementById('id-new')?.focus(), 30);
+  const d = getIdeas(); d.inbox.unshift({id:uid(), t, at:Date.now(), tag:'', kind:_ideasType}); saveIdeas(d); renderIdeas(); setTimeout(()=>document.getElementById('id-new')?.focus(), 30);
 }
+function ideasSetType(k){ _ideasType = k; const t = document.getElementById('id-new')?.value||''; renderIdeas(); const n = document.getElementById('id-new'); if(n){ n.value = t; n.focus(); } }
+function ideasSetFilter(k){ _ideasFilter = k; renderIdeas(); }
+function ideasCycleKind(iid){ const d = getIdeas(), it = d.inbox.find(x=>x.id===iid); if(!it) return; it.kind = it.kind==='principal' ? 'evaluation' : 'principal'; saveIdeas(d); renderIdeas(); }
 function ideasEdit(iid, v){
   const d = getIdeas(), it = d.inbox.find(x=>x.id===iid); if(!it) return;
   v = v.trim(); if(v===it.t) return; if(v) it.t = v; else d.inbox = d.inbox.filter(x=>x.id!==iid);
@@ -4275,16 +4284,21 @@ function renderIdeas(keepFocus){
   const el = document.getElementById('ideas-view'); if(!el) return;
   const d = getIdeas(), q = _ideasQ.trim().toLowerCase();
   const inp = 'background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:8px;font-family:var(--mono);font-size:11px;border-radius:6px;box-sizing:border-box;';
-  const list = d.inbox.filter(i=>!q || i.t.toLowerCase().includes(q) || (i.tag||'').toLowerCase().includes(q));
+  const list = d.inbox.filter(i=>(_ideasFilter==='all' || (i.kind||'')===_ideasFilter) && (!q || i.t.toLowerCase().includes(q) || (i.tag||'').toLowerCase().includes(q)));
+  const cnt = k => d.inbox.filter(i=>i.kind===k).length;
+  const tb = (k) => `<button class="sm-btn" onclick="ideasSetType('${k}')" style="${_ideasType===k?'border-color:'+IDEA_KINDS[k].c+';color:'+IDEA_KINDS[k].c:''}">${_ideasType===k?'● ':'○ '}${IDEA_KINDS[k].l}</button>`;
+  const fb = (k,l) => `<button class="sm-btn" onclick="ideasSetFilter('${k}')" style="${_ideasFilter===k?'border-color:var(--gold);color:var(--gold)':''}">${l}</button>`;
   const rows = list.map(i=>`<div style="background:var(--b1);border:1px solid var(--b2);border-radius:10px;padding:9px 10px;margin-bottom:7px">
-      <div style="display:flex;gap:6px;align-items:flex-start"><span style="color:var(--gold2);font-size:11px;padding-top:8px">◆</span>
+      <div style="display:flex;gap:6px;align-items:flex-start"><span style="color:${i.kind?IDEA_KINDS[i.kind].c:'var(--gold2)'};font-size:11px;padding-top:8px">◆</span>
         <textarea rows="${Math.max(1,Math.ceil(i.t.length/46))}" onblur="ideasEdit('${i.id}',this.value)" style="${inp}flex:1;width:100%;resize:vertical">${esc(i.t)}</textarea>
         <button class="sm-btn" onclick="ideasDel('${i.id}')" style="color:var(--verm)">✕</button></div>
-      <div style="font-family:var(--mono);font-size:9px;color:var(--muted2);margin:4px 0 0 18px">${i.at?new Date(i.at).toLocaleDateString():''}${i.tag?' · '+esc(i.tag):''}</div></div>`).join('');
+      <div style="display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:9px;color:var(--muted2);margin:4px 0 0 18px"><button onclick="ideasCycleKind('${i.id}')" title="Tap to switch type" style="background:none;border:1px solid ${i.kind?IDEA_KINDS[i.kind].c:'var(--b2)'};color:${i.kind?IDEA_KINDS[i.kind].c:'var(--muted2)'};border-radius:5px;padding:1px 7px;font-family:var(--mono);font-size:9px;cursor:pointer">${i.kind?IDEA_KINDS[i.kind].l:'set type'}</button><span>${i.at?new Date(i.at).toLocaleDateString():''}${i.tag?' · '+esc(i.tag):''}</span></div></div>`).join('');
   const focusId = keepFocus && document.activeElement && document.activeElement.id === 'id-search';
   el.innerHTML = `<div style="padding:4px 0 12px">
-      <div style="display:flex;gap:6px;margin-bottom:12px"><textarea id="id-new" rows="2" placeholder="An interesting idea I came across…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();ideasAdd()}" style="${inp}flex:1;width:100%;resize:vertical"></textarea>
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span style="font-family:var(--mono);font-size:10px;color:var(--muted2)">Type of idea:</span>${tb('principal')}${tb('evaluation')}</div>
+      <div style="display:flex;gap:6px;margin-bottom:12px"><textarea id="id-new" rows="2" placeholder="${_ideasType==='principal'?'A principal idea (a rule / plan that guides me)…':'An evaluation idea (how to judge a position)…'}" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();ideasAdd()}" style="${inp}flex:1;width:100%;resize:vertical"></textarea>
         <button class="sm-btn" onclick="ideasAdd()" style="border-color:var(--gold);color:var(--gold)">＋ add</button></div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">${fb('all','All ('+d.inbox.length+')')}${fb('principal','Principal ('+cnt('principal')+')')}${fb('evaluation','Evaluation ('+cnt('evaluation')+')')}</div>
       <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input id="id-search" value="${esc(_ideasQ).replace(/"/g,'&quot;')}" placeholder="Search ideas…" oninput="ideasSearch(this.value)" style="${inp}flex:1;min-width:0"><span style="font-family:var(--mono);font-size:10px;color:var(--muted2)">${d.inbox.length} ideas</span></div>
       ${rows || '<div style="font-family:var(--mono);font-size:11px;color:var(--muted2);padding:10px 0">'+(q?'Nothing matches.':'No ideas yet — write the first one above.')+'</div>'}</div>`;
   if(focusId){ const s = document.getElementById('id-search'); if(s){ s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
