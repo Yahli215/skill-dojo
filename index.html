@@ -9156,44 +9156,25 @@ function renderProblemCard(p){
         <div class="pt-step-title">Possible Solutions</div>
       </div>
       <div class="pt-sol-list" id="pt-sols-${p.id}">
-        ${sols.map((s,i)=>`<div class="pt-sol-item">
-          <div class="pt-sol-text">${esc(s.text)}</div>
+        ${sols.map((s,i)=>{ const setup = s.kind==='setup', on = setup ? !!s.done : !!_solHabit(p,s);
+          return `<div class="pt-sol-item" style="flex-wrap:wrap;gap:6px">
+          <button class="ml-card-btn" style="font-size:8px;padding:3px 7px;white-space:nowrap;${setup?'color:var(--indigo)':'color:var(--gold2)'}" onclick="event.stopPropagation();setSolKind('${p.id}',${i},'${setup?'habit':'setup'}')" title="Tap to switch between habit and setup">${setup?'🔧 setup':'🔁 habit'}</button>
+          <div class="pt-sol-text" style="flex:1;min-width:140px">${esc(s.text)}</div>
+          <button class="ml-card-btn" style="font-size:9px;padding:4px 9px;white-space:nowrap;${on?'border-color:var(--green2);color:var(--green2)':''}" onclick="event.stopPropagation();toggleSolTry('${p.id}',${i})">${setup?(on?'✓ arranged':'○ arranged?'):(on?'✓ trying (in daily quests)':'○ try this')}</button>
           <button class="pt-sol-del" onclick="event.stopPropagation();deleteSolution('${p.id}',${i})" title="Remove">✕</button>
-          <button class="ml-card-btn" style="font-size:8px;padding:3px 8px;white-space:nowrap" onclick="event.stopPropagation();prefillExpSolution('${p.id}','${s.text.replace(/'/g,"\\'")}')">Test →</button>
-          <button class="ml-card-btn" style="font-size:8px;padding:3px 8px;white-space:nowrap" onclick="event.stopPropagation();solutionToHabit('${p.id}',${i})">→ Habit</button>
-        </div>`).join('')}
+        </div>`; }).join('')}
       </div>
       <div class="pt-sol-add" onclick="event.stopPropagation()">
-        <input class="pt-sol-inp" id="pt-sol-inp-${p.id}" placeholder="Add a possible solution…" onkeydown="if(event.key==='Enter'){event.preventDefault();addSolution('${p.id}',this.value);this.value='';}">
-        <button class="pt-sol-add-btn" onclick="addSolution('${p.id}',document.getElementById('pt-sol-inp-${p.id}').value);document.getElementById('pt-sol-inp-${p.id}').value=''">+ Add</button>
-      </div>
-    </div>
-
-    <div class="pt-step">
-      <div class="pt-step-hdr">
-        <div class="pt-step-num${s3done?' done':''}"${!s2done?' style="opacity:.45"':''}>3</div>
-        <div class="pt-step-title">Experiments — does it actually work?</div>
-      </div>
-      <div class="pt-exp-list">
-        ${exps.map(e => renderPtExpCard(p.id, e)).join('')}
-      </div>
-      <button class="ml-card-btn" onclick="event.stopPropagation();openPtExpModal('${p.id}')">+ New experiment</button>
-    </div>
-
-    <div class="pt-step">
-      <div class="pt-step-hdr">
-        <div class="pt-step-num${s4done?' done':''}"${!s3done?' style="opacity:.45"':''}>4</div>
-        <div class="pt-step-title">Final Solution</div>
-      </div>
-      <div class="pt-step-body" onclick="event.stopPropagation()">
-        <textarea class="pt-final-inp" rows="3" placeholder="What are you adopting?" onblur="saveProblemField('${p.id}','finalSolution',this.value)">${esc(p.finalSolution||'')}</textarea>
-        ${p.status!=='solved'?`<button class="pt-solve-btn" onclick="event.stopPropagation();markSolved('${p.id}')">✓ Mark as Solved</button>`:'<span style="color:var(--green2);font-size:10px;font-weight:700">✓ SOLVED</span>'}
+        <input class="pt-sol-inp" id="pt-sol-inp-${p.id}" placeholder="Add a possible solution…" onkeydown="if(event.key==='Enter'){event.preventDefault();addSolution('${p.id}',this.value,'habit');this.value='';}">
+        <button class="pt-sol-add-btn" onclick="addSolution('${p.id}',document.getElementById('pt-sol-inp-${p.id}').value,'habit');document.getElementById('pt-sol-inp-${p.id}').value=''" title="A habit I repeat (goes to daily quests when I try it)">+ Habit</button>
+        <button class="pt-sol-add-btn" onclick="addSolution('${p.id}',document.getElementById('pt-sol-inp-${p.id}').value,'setup');document.getElementById('pt-sol-inp-${p.id}').value=''" title="Something I only need to arrange once">+ Setup</button>
       </div>
     </div>
     </div>`;
 
     // action bar
     detailHtml += `<div class="ml-card-btns" style="margin-top:12px" onclick="event.stopPropagation()">
+      ${p.status!=='solved'?`<button class="ml-card-btn" style="color:var(--green2)" onclick="markSolved('${p.id}')">✓ Mark solved</button>`:'<span style="color:var(--green2);font-size:10px;font-weight:700;align-self:center">✓ SOLVED</span>'}
       <button class="ml-card-btn" onclick="openProblemModal('${p.id}')">✎ Edit title</button>
       <button class="ml-card-btn" style="margin-left:auto;color:var(--muted)" onclick="deleteProblem('${p.id}')">✕ Delete</button>
     </div>`;
@@ -9205,7 +9186,7 @@ function renderProblemCard(p){
         <div class="ml-card-name">${esc(p.title)}</div>
         <div class="ml-card-meta">
           <span class="pt-status-badge ${p.status}">${PT_STATUS_LABELS[p.status]||p.status}</span>
-          <span style="font-size:9px;color:var(--muted)">${sols.length} solutions · ${exps.length} experiments</span>
+          <span style="font-size:9px;color:var(--muted)">${sols.length} solution${sols.length===1?'':'s'} · ${sols.filter(s=>s.kind==='setup'?s.done:_solHabit(p,s)).length} in use</span>
         </div>
       </div>
       <button class="ml-card-expand" onclick="event.stopPropagation();toggleProblemCard('${p.id}')">${expanded?'▲':'▼'}</button>
@@ -9270,12 +9251,39 @@ function saveProblemField(id, field, value){
   renderProblems();
 }
 
-function addSolution(probId, text){
+/* solutions have a kind: 'habit' (repeated; "try this" puts it into the daily quests) or 'setup' (arrange once; tick "arranged") */
+function _solHabit(p, s){
+  try{ const hm = getHabitMgr(); return hm.active.find(h=>(s.habitId && h.id===s.habitId) || (h.tool===s.text && h.problem===p.title)) || null; }catch(e){ return null; }
+}
+function _stopSolHabit(p, s){
+  const hm = getHabitMgr(); const match = h=>(s.habitId && h.id===s.habitId) || (h.tool===s.text && h.problem===p.title);
+  hm.active = hm.active.filter(h=>!match(h)); hm.queue = hm.queue.filter(h=>!match(h)); saveHabitMgr(hm); s.habitId = null;
+}
+function toggleSolTry(probId, idx){
+  const probs = getProblems(), p = probs.find(x=>x.id===probId), s = p && (p.solutions||[])[idx]; if(!s) return;
+  if(s.kind==='setup'){ s.done = !s.done; }
+  else if(_solHabit(p,s)){ _stopSolHabit(p,s); toast('Stopped — removed from daily quests',2000); }
+  else {
+    const d = getHabitMgr(), h = newExperiment(p.title, s.text, 'new', null, ''); s.habitId = h.id;
+    if(isOverCap(d)){ d.queue.push({id:h.id, type:'trigger-replacement', anchor:h.anchor, problem:h.problem, tool:h.tool, notes:'', milestoneDate:null, toolOrigin:'new', provenId:null}); toast('Habit cap reached — added to the queue',2600); }
+    else { d.active.push(h); toast('Trying it — now in your daily quests ✓',2600); }
+    saveHabitMgr(d);
+    if(p.status==='open') p.status = 'in_progress';
+  }
+  p.updatedAt = new Date().toISOString(); saveProblems(probs);
+  renderProblems(); try{ renderApp(); }catch(e){}
+}
+function setSolKind(probId, idx, kind){
+  const probs = getProblems(), p = probs.find(x=>x.id===probId), s = p && (p.solutions||[])[idx]; if(!s) return;
+  if(kind==='setup' && _solHabit(p,s)) _stopSolHabit(p,s);
+  s.kind = kind; p.updatedAt = new Date().toISOString(); saveProblems(probs); renderProblems(); try{ renderApp(); }catch(e){}
+}
+function addSolution(probId, text, kind){
   text = (text||'').trim(); if(!text) return;
   const probs = getProblems();
   const p = probs.find(x=>x.id===probId); if(!p) return;
   p.solutions = p.solutions||[];
-  p.solutions.push({id:uid(), text});
+  p.solutions.push({id:uid(), text, kind:kind||'habit'});
   if(p.status==='open') p.status='in_progress';
   p.updatedAt = new Date().toISOString();
   saveProblems(probs);
@@ -9285,6 +9293,7 @@ function addSolution(probId, text){
 function deleteSolution(probId, idx){
   const probs = getProblems();
   const p = probs.find(x=>x.id===probId); if(!p) return;
+  const gone = p.solutions[idx]; if(gone && gone.kind!=='setup' && _solHabit(p,gone)) _stopSolHabit(p,gone);
   p.solutions.splice(idx, 1);
   p.updatedAt = new Date().toISOString();
   saveProblems(probs);
@@ -12070,6 +12079,7 @@ try{ guard(); installRating(); weekTidy(); rival(); hook('renderDaily'); setInte
 .pt-next button:hover{border-color:var(--gold);color:var(--gold);}
 .pt-next.solved b{color:var(--green2);}
 .ml-card.expanded .pt-next{display:none;}
+.pt-next{display:none !important;}   /* "start the test" bar removed: solutions now have habit/setup + "try this" */
 </style>
 <script id="cl-js">
 (function(){
