@@ -1408,6 +1408,7 @@ body.light .page-watermark { opacity: .2; }
       <button class="view-nav-btn"    id="vnav-think"    onclick="switchView('think')">思 Method</button>
       <button class="view-nav-btn"    id="vnav-ideas"    onclick="switchView('ideas')">考 Ideas</button>
       <button class="view-nav-btn"    id="vnav-openprob" onclick="switchView('openprob')">序 Opening problems</button>
+      <button class="view-nav-btn"    id="vnav-expl"     onclick="switchView('expl')">説 Explanation</button>
     </div>
 
     <div id="training-view">
@@ -1674,6 +1675,8 @@ body.light .page-watermark { opacity: .2; }
     <div id="ideas-view" style="display:none"></div>
 
     <div id="openprob-view" style="display:none"></div>
+
+    <div id="expl-view" style="display:none"></div>
 
     <div id="methods-view" style="display:none">
       <div class="ml-filters" id="pt-filters"></div>
@@ -2447,6 +2450,7 @@ async function bootFromCloud(){
       if(d.ideas){ const _li = ls.get('sq_ideas','null'); if(!_li || (d.ideas.at||0) >= (_li.at||0)) ls.set('sq_ideas', d.ideas); }
       if(d.openingProblems){ ls.set('sq_op', _mergeOP(d.openingProblems, ls.get('sq_op','null'))); }
       if(d.seasonOpenings){ ls.set('sq_ops', _mergeOP(d.seasonOpenings, ls.get('sq_ops','null'))); }
+      if(d.explanation){ const _le = ls.get('sq_expl','null'); if(!_le || (d.explanation.at||0) >= (_le.at||0)) ls.set('sq_expl', d.explanation); }
       if(d.problems){
         const localP = ls.get('sq_problems','[]');
         const cloudPIds = new Set(d.problems.map(p=>p.id));
@@ -2682,6 +2686,7 @@ async function refreshFromCloud(){
       if(d.ideas){ const _li = ls.get('sq_ideas','null'); if(!_li || (d.ideas.at||0) >= (_li.at||0)) ls.set('sq_ideas', d.ideas); }
       if(d.openingProblems){ ls.set('sq_op', _mergeOP(d.openingProblems, ls.get('sq_op','null'))); }
       if(d.seasonOpenings){ ls.set('sq_ops', _mergeOP(d.seasonOpenings, ls.get('sq_ops','null'))); }
+      if(d.explanation){ const _le = ls.get('sq_expl','null'); if(!_le || (d.explanation.at||0) >= (_le.at||0)) ls.set('sq_expl', d.explanation); }
       if(d.problems){
         const localP = ls.get('sq_problems','[]');
         const cloudPIds = new Set(d.problems.map(p=>p.id));
@@ -4405,6 +4410,42 @@ function opsHtml(){
       <span style="flex:1"></span>${hasPrev?'<button class="sm-btn" onclick="opsCarry()">↺ copy last season\'s list</button>':''}${sb('w','White')}${sb('b','Black')}${_opsSide==='w'?'<button class="sm-btn" onclick="opsAdd()" style="border-color:var(--gold);color:var(--gold)">＋ opening</button>':''}</div>
     ${body || '<div style="font-family:var(--mono);font-size:11px;color:var(--muted2);padding:6px 0">Add the openings you will play with White this season. Each stays gray until you write the 2 lines you want to play, then it turns green.</div>'}
     <div style="border-top:1px dotted var(--b2);margin-top:12px;padding-top:10px;font-family:var(--mono);font-size:10px;letter-spacing:1px;color:var(--muted2);text-transform:uppercase">Opening problems</div></div>`;
+}
+
+/* ── EXPLANATION: the 5 elements — what I know, how I evaluate, what I do with the computer, and the feedback loop for each ──
+   sq_expl = { els:[{id,name,know,eval,comp,loop}], at } — synced (data.explanation), newest `at` wins. Element names are editable (start as "Element 1…5"). */
+const EXPL_SECTIONS = [
+  ['know','What I know','Everything I understand about this element — definitions, ideas, examples…'],
+  ['eval','Evaluation methods','How do I evaluate this element in a position? Questions, checklist, what to count…'],
+  ['comp','Computer & tools','What do I do with the engine / database for this element? Which lines, what to look at, what to ignore…'],
+  ['loop','Feedback loop','After a game or training: how do I process feedback on this element? Step by step.']
+];
+let _explOpen = null;
+function getExpl(){
+  const d = ls.get('sq_expl','null');
+  if(d && Array.isArray(d.els) && d.els.length) return d;
+  const n = { els:[1,2,3,4,5].map(i=>({id:'el'+i, name:'Element '+i, know:'', eval:'', comp:'', loop:''})), at:0 };
+  ls.set('sq_expl', n); return n;
+}
+function saveExpl(d){ d.at = Date.now(); ls.set('sq_expl', d); pushSync(); }
+function explOpen(id){ _explOpen = (_explOpen===id) ? null : id; renderExpl(); }
+function explField(id, f, v){ const d = getExpl(), e = d.els.find(x=>x.id===id); if(!e || e[f]===v) return; e[f] = v; saveExpl(d); const dot = document.getElementById('expl-dot-'+id); if(dot) dot.style.opacity = (e.know||e.eval||e.comp||e.loop)?1:.25; }
+function explRename(id){ const d = getExpl(), e = d.els.find(x=>x.id===id); if(!e) return; const n = prompt('Name of this element:', e.name); if(!n||!n.trim()) return; e.name = n.trim().slice(0,40); saveExpl(d); renderExpl(); }
+function renderExpl(){
+  const el = document.getElementById('expl-view'); if(!el) return;
+  const d = getExpl();
+  const inp = 'background:var(--s2);border:1px solid var(--b2);color:var(--text);padding:9px;font-family:var(--mono);font-size:11px;border-radius:6px;box-sizing:border-box;width:100%;resize:vertical;line-height:1.5;';
+  const filled = e => !!(e.know||e.eval||e.comp||e.loop);
+  const tiles = d.els.map((e,i)=>`<button onclick="explOpen('${e.id}')" style="flex:1 1 150px;min-width:130px;padding:18px 10px;cursor:pointer;border-radius:10px;border:2px solid ${_explOpen===e.id?'var(--gold)':'var(--b2)'};background:${_explOpen===e.id?'var(--b2)':'var(--b1)'};color:var(--text);font-family:var(--serif);font-size:16px;font-weight:900;position:relative">
+      <span id="expl-dot-${e.id}" style="position:absolute;top:8px;right:10px;width:8px;height:8px;border-radius:50%;background:var(--green2);opacity:${filled(e)?1:.25}"></span>
+      <div style="font-family:var(--mono);font-size:9px;letter-spacing:1px;color:var(--muted2);margin-bottom:4px">${i+1}</div>${esc(e.name)}</button>`).join('');
+  const cur = d.els.find(e=>e.id===_explOpen);
+  const page = cur ? `<div style="margin-top:14px;background:var(--b1);border:1px solid var(--b2);border-radius:12px;padding:16px 16px 18px">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><div style="font-family:var(--serif);font-size:20px;font-weight:900;flex:1">${esc(cur.name)}</div><button class="sm-btn" onclick="explRename('${cur.id}')">rename</button></div>
+      ${EXPL_SECTIONS.map(([f,label,ph])=>`<div style="font-family:var(--mono);font-size:10px;letter-spacing:1px;color:${f==='loop'?'var(--gold2)':'var(--muted2)'};text-transform:uppercase;margin:16px 0 5px">${label}</div>
+        <textarea rows="${Math.max(4,Math.ceil((cur[f]||'').length/60)+1)}" placeholder="${ph}" onblur="explField('${cur.id}','${f}',this.value)" style="${inp}">${esc(cur[f]||'')}</textarea>`).join('')}</div>`
+    : `<div style="margin-top:14px;font-family:var(--mono);font-size:11px;color:var(--muted2)">Tap an element to open it. Tap "rename" inside to give it its real name.</div>`;
+  el.innerHTML = `<div style="padding:4px 0 14px"><div style="display:flex;flex-wrap:wrap;gap:10px">${tiles}</div>${page}</div>`;
 }
 
 /* ── CHECK-IN FEATURE ───────────────────────────────── */
@@ -8015,7 +8056,7 @@ function renderReview(){
 let _insightTab = 'archive';
 
 function switchView(view){
-  ['training','habits','tasks','insights','review','methods','think','ideas','openprob'].forEach(v => {
+  ['training','habits','tasks','insights','review','methods','think','ideas','openprob','expl'].forEach(v => {
     const vEl = document.getElementById(`${v}-view`); if(vEl) vEl.style.display = v === view ? '' : 'none';
     const nEl = document.getElementById(`vnav-${v}`); if(nEl) nEl.classList.toggle('on', v === view);
   });
@@ -8027,6 +8068,7 @@ function switchView(view){
   if(view === 'think') renderThink();
   if(view === 'ideas') renderIdeas();
   if(view === 'openprob') renderOP();
+  if(view === 'expl') renderExpl();
 }
 
 function renderInsights(){ switchInsight(_insightTab); }
@@ -9023,6 +9065,7 @@ async function pushCloud(){
     ideas: ls.get('sq_ideas','null'),
     openingProblems: ls.get('sq_op','null'),
     seasonOpenings: ls.get('sq_ops','null'),
+    explanation: ls.get('sq_expl','null'),
     ...(timerToWrite !== undefined ? { activeTimer: timerToWrite } : {}),
   };
   try {
